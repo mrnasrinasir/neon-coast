@@ -84,11 +84,18 @@ namespace NeonCoast
             if (showReport) GUI.TextArea(new Rect(w - 432, 144, 420, 200), report);
 
             float kmh = Mathf.Abs(car.Speed) * 3.6f;
-            string gear = car.Gear < 0 ? "R" : car.Gear.ToString();
             string aids = (car.TractionActive ? "  TCS" : "") + (car.StabilityActive ? "  ESC" : "");
             var speedPos = TouchControls.Active ? new Rect(w * 0.5f - 120, h - 150, 240, 50) : new Rect(w - 260, h - 110, 240, 50);
             GUI.Label(speedPos, $"{kmh:0} km/h", big);
-            GUI.Label(new Rect(speedPos.x, speedPos.y + 52, 240, 40), $"{kmh * 0.621f:0} mph   Gear {gear}   {car.Rpm:0} rpm{aids}\n{car.Current.name}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
+            // Big gear indicator left of the speed: D1..D6 or a red R, plus the reverse hint.
+            var gearStyle = new GUIStyle(big) { alignment = TextAnchor.LowerLeft };
+            gearStyle.normal.textColor = car.Reversing ? new Color(1f, 0.35f, 0.35f) : Color.white;
+            GUI.Label(new Rect(speedPos.x - 70, speedPos.y, 80, 50), car.Reversing ? "R" : "D" + car.Gear, gearStyle);
+            if (car.Stopped && !car.Reversing && car.ReverseCharge > 0f)
+                GUI.Label(new Rect(speedPos.x - 70, speedPos.y - 26, 320, 24), $"Keep holding brake to reverse  {new string('|', Mathf.CeilToInt(car.ReverseCharge * 10))}", small);
+            else if (car.Reversing)
+                GUI.Label(new Rect(speedPos.x - 70, speedPos.y - 26, 320, 24), "Reversing: press gas to stop and drive forward", small);
+            GUI.Label(new Rect(speedPos.x, speedPos.y + 52, 240, 40), $"{kmh * 0.621f:0} mph   {car.Rpm:0} rpm{aids}\n{car.Current.name}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
 
             string state = $"Camera {rig?.ModeName}   Time {world?.PhaseName}   {(world && world.wet ? "Rain" : "Dry")}   Assists {(car.assists ? "On" : "Off")}";
             string help = "W/S or triggers: drive, brake (hold to reverse)   A/D or stick: steer   Space or A: handbrake\n" +

@@ -80,6 +80,10 @@ namespace NeonCoast
         public int Gear { get; private set; } = 1;  // -1 reverse, 1..n forward
         public bool TractionActive { get; private set; }
         public bool StabilityActive { get; private set; }
+        public bool Reversing => reverse;
+        /// 0..1 while brake is held at a standstill, counting up to reverse engaging.
+        public float ReverseCharge => Mathf.Clamp01(reverseHold / ReverseDelay);
+        public bool Stopped { get; private set; }
         public CarSpec Current => carPresets[carIndex];
 
         struct WheelState
@@ -96,6 +100,10 @@ namespace NeonCoast
         DriveCommand cmd;
         float steer, shiftTimer, flipTimer, steerAngle;
         bool reverse;
+        float reverseHold;
+        const float ReverseDelay = 0.5f; // hold brake this long at a standstill to engage reverse
+        Renderer[] reverseLights;
+        Material reverseOn, reverseOff;
         Vector3 spawnPos;
         Quaternion spawnRot;
         const int groundMask = ~0; // rays start inside the car's own collider, so they never hit it
@@ -126,6 +134,7 @@ namespace NeonCoast
                 w[i].left = pivot.localPosition.x < 0f;
             }
             EnsureGround();
+            CreateReverseLights();
             SelectCar(carIndex);
         }
 
@@ -141,6 +150,30 @@ namespace NeonCoast
             box.size = new Vector3(8000f, 1f, 8000f);
             g.transform.position = new Vector3(0f, -0.5f, 0f);
             Debug.LogWarning("Neon Coast: no ground collider found under the car; added a flat runtime ground. Run Neon Coast > Build Prototype Scene to regenerate.");
+        }
+
+        void CreateReverseLights()
+        {
+            if (brakeLights == null || brakeLights.Length == 0 || !brakeOff) return;
+            reverseOff = new Material(brakeOff);
+            reverseOff.SetColor("_BaseColor", new Color(0.55f, 0.55f, 0.55f));
+            reverseOff.SetColor("_EmissionColor", Color.black);
+            reverseOn = new Material(reverseOff);
+            reverseOn.EnableKeyword("_EMISSION");
+            reverseOn.SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * 4f);
+            reverseLights = new Renderer[brakeLights.Length];
+            for (int i = 0; i < brakeLights.Length; i++)
+            {
+                var src = brakeLights[i].transform;
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(go.GetComponent<Collider>());
+                go.name = "ReverseLight";
+                go.transform.SetParent(src.parent, false);
+                go.transform.localPosition = src.localPosition + new Vector3(-Mathf.Sign(src.localPosition.x) * 0.38f, 0f, 0f);
+                go.transform.localScale = new Vector3(0.16f, src.localScale.y, src.localScale.z);
+                reverseLights[i] = go.GetComponent<Renderer>();
+                reverseLights[i].sharedMaterial = reverseOff;
+            }
         }
 
         public void SelectCar(int i)
@@ -208,7 +241,9 @@ namespace NeonCoast
 
             // ---- gearbox: brake held at a standstill selects reverse ----
             float throttle = cmd.throttle, brake = cmd.brake;
-            if (!reverse && fwdSpeed < 0.6f && brake > 0.1f && throttle < 0.1f) reverse = true;
+            Stopped = Mathf.Abs(fwdSpeed) < 0.6f;
+            if (!reverse && Stopped && brake > 0.1f && throttle < 0.1f) reverseHold += dt; else reverseHold = 0f;
+            if (!reverse && reverseHold >= ReverseDelay) { reverse = true; reverseHold = 0f; }
             if (reverse && fwdSpeed > -0.6f && throttle > 0.1f) reverse = false;
             if (reverse) { float t = throttle; throttle = brake; brake = t; }
 
@@ -377,7 +412,9 @@ namespace NeonCoast
                     p.localRotation = w[i].front ? Quaternion.Euler(0f, steerAngle, 0f) : Quaternion.identity;
                     if (w[i].visual) w[i].visual.localRotation = Quaternion.Euler(w[i].spin, 0f, 90f);
                 }
-            bool braking = (cmd.brake > 0.1f && !reverse) || cmd.handbrake;
+            bool braking = (cmd.brake > 0.1f && !reverse) || (cmd.throttle > 0.1f && reverse) || cmd.handbrake;
+            if (reverseLights != null)
+                foreach (var rl in reverseLights) if (rl) rl.sharedMaterial = reverse ? reverseOn : reverseOff;
             if (brakeLights != null && brakeOn && brakeOff)
                 foreach (var b in brakeLights) if (b) b.sharedMaterial = braking ? brakeOn : brakeOff;
         }

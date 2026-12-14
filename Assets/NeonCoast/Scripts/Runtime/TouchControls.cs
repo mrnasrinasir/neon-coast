@@ -32,6 +32,7 @@ namespace NeonCoast
         readonly List<Button> topRow = new List<Button>();
         Rect left, right, gas, brake, hand;
         GUIStyle style, styleOn;
+        CarController car;
         readonly bool[] held = new bool[5];
 
         void Update()
@@ -90,6 +91,7 @@ namespace NeonCoast
         void OnGUI()
         {
             if (!Active) return;
+            if (car == null) car = FindAnyObjectByType<CarController>();
             if (style == null)
             {
                 style = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 22, fontStyle = FontStyle.Bold };
@@ -101,8 +103,9 @@ namespace NeonCoast
             GUI.color = new Color(1f, 1f, 1f, 0.55f);
             GUI.Box(left, "◀", held[0] ? styleOn : style);
             GUI.Box(right, "▶", held[1] ? styleOn : style);
-            GUI.Box(gas, "GAS", held[2] ? styleOn : style);
-            GUI.Box(brake, "BRAKE", held[3] ? styleOn : style);
+            GUI.Box(gas, car != null && car.Reversing ? "GAS\n(stops)" : "GAS", held[2] ? styleOn : style);
+            string brakeLabel = car == null ? "BRAKE" : car.Reversing ? "REVERSE" : car.Stopped ? "HOLD FOR\nREVERSE" : "BRAKE";
+            GUI.Box(brake, brakeLabel, held[3] ? styleOn : style);
             GUI.Box(hand, "HANDBRAKE", held[4] ? styleOn : style);
             foreach (var b in topRow) GUI.Box(b.rect, b.label, style);
             GUI.color = prev;
