@@ -198,13 +198,97 @@ namespace NeonCoast.EditorTools
                 stone = Lit("Stone", Hex("#d9cfc1"), 0.2f, 0f);
                 metal = Lit("RoofMetal", Hex("#8d949c"), 0.5f, 0.7f);
 
-                skybox = new Material(Shader.Find("Skybox/Procedural"));
-                skybox.SetFloat("_SunSize", 0.035f);
-                skybox.SetFloat("_SunSizeConvergence", 6f);
+                // photo sky (Poly Haven, CC0) when present, else the procedural sky
+                var skyTex = Cc0("Sky_PinkSunrise", TexKind.Sky);
+                if (skyTex)
+                {
+                    skybox = new Material(Shader.Find("Skybox/Panoramic"));
+                    skybox.SetTexture("_MainTex", skyTex);
+                    skybox.SetFloat("_Mapping", 1f); skybox.SetFloat("_ImageType", 0f);
+                    skybox.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f));
+                    skybox.SetFloat("_Exposure", 1.1f); skybox.SetFloat("_Rotation", 0f);
+                    skybox.EnableKeyword("_MAPPING_LATITUDE_LONGITUDE_LAYOUT");
+                }
+                else
+                {
+                    skybox = new Material(Shader.Find("Skybox/Procedural"));
+                    skybox.SetFloat("_SunSize", 0.035f);
+                    skybox.SetFloat("_SunSizeConvergence", 6f);
+                }
                 Save(skybox, "Skybox");
+
+                ApplySurfaceTextures();
             }
 
             static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
+
+            // ---- CC0 surface textures (ambientCG), see Assets/NeonCoast/Textures/CC0/LICENSE.txt ----
+            public enum TexKind { Color, Normal, Detail, Sky }
+            const string Cc0Dir = Root + "/Textures/CC0/";
+
+            /// Loads a texture from the CC0 folder and sets its import settings. Null if the file is missing.
+            public static Texture2D Cc0(string name, TexKind kind)
+            {
+                string p = Cc0Dir + name + ".jpg";
+                var imp = AssetImporter.GetAtPath(p) as TextureImporter;
+                if (imp == null) return null;
+                bool dirty = false;
+                void Set<T>(T cur, T want, System.Action<T> set) { if (!Equals(cur, want)) { set(want); dirty = true; } }
+                Set(imp.textureType, kind == TexKind.Normal ? TextureImporterType.NormalMap : TextureImporterType.Default, v => imp.textureType = v);
+                Set(imp.sRGBTexture, kind == TexKind.Color || kind == TexKind.Sky, v => imp.sRGBTexture = v);
+                Set(imp.mipmapEnabled, kind != TexKind.Sky, v => imp.mipmapEnabled = v);
+                Set(imp.wrapMode, kind == TexKind.Sky ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, v => imp.wrapMode = v);
+                Set(imp.maxTextureSize, kind == TexKind.Sky ? 2048 : 1024, v => imp.maxTextureSize = v);
+                Set(imp.anisoLevel, kind == TexKind.Sky ? 1 : 8, v => imp.anisoLevel = v);
+                if (kind == TexKind.Sky) Set(imp.wrapModeU, TextureWrapMode.Repeat, v => imp.wrapModeU = v);
+                if (dirty) imp.SaveAndReimport();
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+            }
+
+            /// Grain and bumps on top of a material's own texture, tiled `tiles` times across its UVs.
+            static void Detail(Material m, Texture2D detail, Texture2D normal, Vector2 tiles, float normalStrength = 1f)
+            {
+                if (!m || !detail) return;
+                m.SetTexture("_DetailAlbedoMap", detail);
+                m.SetTextureScale("_DetailAlbedoMap", tiles);
+                m.SetFloat("_DetailAlbedoMapScale", 1f);
+                if (normal) { m.SetTexture("_DetailNormalMap", normal); m.SetFloat("_DetailNormalMapScale", normalStrength); }
+                m.EnableKeyword("_DETAIL_MULX2");
+                m.EnableKeyword("_NORMALMAP"); // flat base normal so the detail normal is applied
+            }
+
+            static void Surface(Material m, Texture2D color, Texture2D normal, Vector2 tiles, Color tint, float normalStrength = 1f)
+            {
+                if (!m || !color) return;
+                m.SetTexture("_BaseMap", color); m.SetTextureScale("_BaseMap", tiles);
+                m.SetColor("_BaseColor", tint);
+                if (normal) { m.SetTexture("_BumpMap", normal); m.SetFloat("_BumpScale", normalStrength); m.EnableKeyword("_NORMALMAP"); }
+            }
+
+            void ApplySurfaceTextures()
+            {
+                var aggC = Cc0("Aggregate_Color", TexKind.Color);
+                var aggN = Cc0("Aggregate_Normal", TexKind.Normal);
+                var aggD = Cc0("Aggregate_Detail", TexKind.Detail);
+                var plaD = Cc0("Plaster_Detail", TexKind.Detail);
+                var plaN = Cc0("Plaster_Normal", TexKind.Normal);
+                var sandC = Cc0("Sand_Color", TexKind.Color);
+                var sandN = Cc0("Sand_Normal", TexKind.Normal);
+
+                // roads keep their painted markings; the aggregate adds grain and bumps (about 4 m tiles)
+                Detail(road, aggD, aggN, new Vector2(4f, 4f), 0.8f);
+                Detail(junction, aggD, aggN, new Vector2(3f, 3f), 0.8f);
+                // pavements: world-scaled UVs in metres, so 0.33 = a tile every 3 m
+                Surface(slab, aggC, aggN, new Vector2(0.33f, 0.33f), new Color(1.15f, 1.1f, 1.05f), 0.7f);
+                Surface(walk, aggC, aggN, new Vector2(1.3f, 5.3f), Hex("#ffd9cf"), 0.7f);
+                // beach sand, world-scaled UVs
+                Surface(sand, sandC, sandN, new Vector2(0.3f, 0.3f), Color.white, 1f);
+                // art deco plaster on the pastel buildings (cube faces are 0..1, so tile a few times)
+                foreach (var d in deco) Detail(d, plaD, plaN, new Vector2(3f, 3f), 0.6f);
+                foreach (var t in trim) Detail(t, plaD, plaN, new Vector2(4f, 1f), 0.5f);
+                Detail(stone, plaD, plaN, new Vector2(3f, 2f), 0.8f);
+                foreach (var mat in new[] { road, junction, slab, walk, sand, stone }) EditorUtility.SetDirty(mat);
+            }
 
             static Material Lit(string name, Color baseColor, float smooth, float metal, Color? emission = null)
             {
@@ -287,7 +371,7 @@ namespace NeonCoast.EditorTools
         // ---------- mesh helpers ----------
         static Mesh SaveMesh(Mesh m, string name)
         {
-            m.RecalculateNormals(); m.RecalculateBounds();
+            m.RecalculateNormals(); m.RecalculateBounds(); m.RecalculateTangents();
             string p = $"{Gen}/Meshes/{name}.asset";
             AssetDatabase.DeleteAsset(p);
             AssetDatabase.CreateAsset(m, p);
@@ -345,7 +429,7 @@ namespace NeonCoast.EditorTools
 
         static void BuildBeach(Mats m)
         {
-            Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6000), m.sand, true);
+            WorldUV(Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6000), m.sand, true));
             Cube("Ocean", staticRoot, new Vector3(-3060, -0.7f, 0), new Vector3(6000, 1, 8000), m.ocean, false);
             Cube("SeaWall", staticRoot, new Vector3(-58, 1, 0), new Vector3(2, 4, 6000), m.sand, true).GetComponent<Renderer>().enabled = false;
             Cube("NorthBound", staticRoot, new Vector3(1500, 2, 1400), new Vector3(3200, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;

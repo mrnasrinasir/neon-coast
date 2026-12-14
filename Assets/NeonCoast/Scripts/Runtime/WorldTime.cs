@@ -151,6 +151,14 @@ namespace NeonCoast
                 skybox.SetColor("_GroundColor", k.ground);
                 skybox.SetFloat("_Exposure", k.skyExposure * Mathf.Lerp(1f, 0.6f, w));
                 skybox.SetFloat("_AtmosphereThickness", Mathf.Lerp(1f, 1.6f, w));
+                if (skybox.HasProperty("_Tint"))
+                {
+                    // photo sky (a sunset): cooler and brighter by day, deep blue at night, grey in rain. 0.5 = unchanged.
+                    Color neutral = new Color(0.5f, 0.5f, 0.5f);
+                    Color tint = p < 1f ? Color.Lerp(new Color(0.4f, 0.48f, 0.6f), neutral, p)
+                                        : Color.Lerp(neutral, new Color(0.3f, 0.32f, 0.6f), p - 1f);
+                    skybox.SetColor("_Tint", Color.Lerp(tint, new Color(0.42f, 0.43f, 0.46f), w * 0.7f));
+                }
             }
             RenderSettings.ambientSkyColor = Color.Lerp(k.ambientSky, k.ambientSky * 0.7f, w);
             RenderSettings.ambientEquatorColor = k.ambientEquator;

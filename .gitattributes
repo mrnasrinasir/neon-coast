@@ -19,3 +19,6 @@
 *.mp3 filter=lfs diff=lfs merge=lfs -text
 *.ogg filter=lfs diff=lfs merge=lfs -text
 *.ktx2 filter=lfs diff=lfs merge=lfs -text
+
+# Small CC0 textures stored in plain git (this repo's cloud editor cannot reach the LFS server)
+Assets/NeonCoast/Textures/CC0/*.jpg !filter !diff !merge -text

@@ -162,6 +162,25 @@ namespace NeonCoast.EditorTools
             Cube("Tube", t, new Vector3(-w / 2, 0, 0), new Vector3(k, h, depth), mat, false);
         }
 
+        /// Replaces a scaled cube's 0..1 face UVs with UVs in metres, so textures keep their real size.
+        static GameObject WorldUV(GameObject cube)
+        {
+            var mf = cube.GetComponent<MeshFilter>();
+            var src = mf.sharedMesh;
+            Vector3 sc = cube.transform.localScale;
+            var v = src.vertices; var n = src.normals;
+            var uv = new Vector2[v.Length];
+            for (int i = 0; i < v.Length; i++)
+            {
+                Vector3 p = Vector3.Scale(v[i], sc), a = new Vector3(Mathf.Abs(n[i].x), Mathf.Abs(n[i].y), Mathf.Abs(n[i].z));
+                uv[i] = a.y >= a.x && a.y >= a.z ? new Vector2(p.x, p.z) : a.x >= a.z ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y);
+            }
+            var m = new Mesh { name = cube.name + " (world UV)", vertices = v, normals = n, uv = uv, triangles = src.triangles };
+            m.RecalculateBounds(); m.RecalculateTangents();
+            mf.sharedMesh = m;
+            return cube;
+        }
+
         static GameObject Cyl(string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);

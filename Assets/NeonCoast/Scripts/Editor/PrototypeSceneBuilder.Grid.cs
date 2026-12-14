@@ -60,7 +60,7 @@ namespace NeonCoast.EditorTools
             float v = vScale > 0 ? len / vScale : 1f;
             m.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, v), new Vector2(1, v) };
             m.triangles = new[] { 0, 2, 1, 1, 2, 3 };
-            m.RecalculateNormals(); m.RecalculateBounds();
+            m.RecalculateNormals(); m.RecalculateBounds(); m.RecalculateTangents();
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = m;
@@ -157,7 +157,7 @@ namespace NeonCoast.EditorTools
             string zone = Zone(centre);
             var block = new GameObject($"Block {zone}").transform; block.SetParent(parent, false);
             block.position = centre;
-            Cube("Pavement", block, new Vector3(0, -0.38f, 0), new Vector3(r.width, 1f, r.height), m.slab, true);
+            WorldUV(Cube("Pavement", block, new Vector3(0, -0.38f, 0), new Vector3(r.width, 1f, r.height), m.slab, true));
 
             // street lights and palms around the edge, facing the street
             float perimeterStep = 36f;
