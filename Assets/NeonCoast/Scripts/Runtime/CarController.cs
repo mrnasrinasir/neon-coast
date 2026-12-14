@@ -133,7 +133,9 @@ namespace NeonCoast
         /// the car has something to stand on (re-running the scene builder adds the real ones).
         void EnsureGround()
         {
-            if (Physics.Raycast(transform.position + Vector3.up * 2f, Vector3.down, 10f, ~0, QueryTriggerInteraction.Ignore)) return;
+            // Ignore the car's own collider: a ray from above would otherwise hit its roof.
+            foreach (var hit in Physics.RaycastAll(transform.position + Vector3.up * 2f, Vector3.down, 10f, ~0, QueryTriggerInteraction.Ignore))
+                if (hit.collider.attachedRigidbody != rb) return;
             var g = new GameObject("Runtime ground (rebuild scene to replace)");
             var box = g.AddComponent<BoxCollider>();
             box.size = new Vector3(8000f, 1f, 8000f);
@@ -172,6 +174,9 @@ namespace NeonCoast
             if (DriveInput.Pressed(Key.Tab, g => g.dpad.right)) SelectCar((carIndex + 1) % carPresets.Length);
             if (DriveInput.Pressed(Key.G, g => g.buttonWest)) assists = !assists;
             if (DriveInput.Pressed(Key.Enter, g => g.startButton) || DriveInput.Pressed(Key.Backspace)) ResetCar();
+
+            // Fell out of the world: put the car back at the start.
+            if (transform.position.y < -20f) ResetCar();
 
             // Flip recovery: upside down or on its side and slow for 2 s -> set upright where it is.
             if (Vector3.Dot(transform.up, Vector3.up) < 0.35f && rb.linearVelocity.magnitude < 3f) flipTimer += Time.deltaTime;
