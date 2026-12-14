@@ -56,4 +56,5 @@ Import models as glTF (`.glb`) through the [glTFast](https://github.com/Unity-Te
 | 4. Driving model | Done (feel tuning ongoing): physics vehicle (suspension, tyres, engine, gearbox), three car presets, assists, touch controls |
 | 5. World blockout | Done: street grid for Oceanfront, Neon district and Downtown, pavements, street lights, chunk streaming |
 | 6. Art pass | In progress: car bodies, art deco kit, neon, wet roads, camera look-around, CC0 photo sky and textures (ambientCG, Poly Haven) |
+| 8. Traffic and pedestrians | In progress: loop-road traffic (two lanes each way) and pavement pedestrians, density per quality preset |
 | 3. Project foundation | Done 14 Dec 2026: repo, Git LFS, web build tools, automatic WebGL build to GitHub Pages (16.2 MB build). glTFast to be added via Package Manager. |

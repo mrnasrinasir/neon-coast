@@ -1,0 +1,251 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace NeonCoast
+{
+    /// Step 8 (first slice): ambient traffic and pedestrians on the coastal loop road.
+    /// Cars drive in two lanes each way (right-hand traffic), keep their distance, brake for the
+    /// player, and are recycled out of sight around the player. Pedestrians walk both pavements.
+    /// Everything moves kinematically along the baked road centre line: cheap enough for phones.
+    public class TrafficSystem : MonoBehaviour
+    {
+        [Header("Baked by the scene builder")]
+        public Vector3[] path;                  // closed loop road centre line, roughly even spacing
+        public Transform player;
+        public Material[] paints, clothes;
+        public Material glass, tyre, head, tail, trim, skin;
+        public float roadHalfWidth = 8f, walkWidth = 4f;
+
+        [Header("Density")]
+        public int maxCars = 28, maxPeds = 44;
+        public int activeCars = 20, activePeds = 30;
+        public float despawnRadius = 420f;
+
+        static readonly float[] LaneOffsets = { 2f, 6f };   // metres right of the centre line
+        const float CarLength = 4.4f;
+
+        class Agent
+        {
+            public Transform t;
+            public float s, speed, cruise, offset, phase;
+            public int dir;     // +1 along the path order, -1 against it
+            public bool car;
+        }
+
+        readonly List<Agent> cars = new List<Agent>(), peds = new List<Agent>();
+        float[] cum;
+        float length;
+        float playerS;
+        System.Random rng = new System.Random(8);
+
+        float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+
+        void Start()
+        {
+            if (path == null || path.Length < 4) { enabled = false; return; }
+            cum = new float[path.Length + 1];
+            for (int i = 1; i <= path.Length; i++) cum[i] = cum[i - 1] + Vector3.Distance(path[i - 1], path[i % path.Length]);
+            length = cum[path.Length];
+            playerS = NearestS(player ? player.position : path[0]);
+
+            for (int i = 0; i < maxCars; i++) cars.Add(MakeCar(i));
+            for (int i = 0; i < maxPeds; i++) peds.Add(MakePed(i));
+            foreach (var a in cars) Respawn(a, true);
+            foreach (var a in peds) Respawn(a, true);
+            SetDensity(activeCars, activePeds);
+        }
+
+        /// Called by QualityPresets.
+        public void SetDensity(int carsOn, int pedsOn)
+        {
+            activeCars = Mathf.Clamp(carsOn, 0, maxCars); activePeds = Mathf.Clamp(pedsOn, 0, maxPeds);
+            for (int i = 0; i < cars.Count; i++) cars[i].t.gameObject.SetActive(i < activeCars);
+            for (int i = 0; i < peds.Count; i++) peds[i].t.gameObject.SetActive(i < activePeds);
+        }
+
+        // ---------- path helpers ----------
+        float Wrap(float s) { s %= length; return s < 0 ? s + length : s; }
+
+        void Sample(float s, out Vector3 pos, out Vector3 tangent)
+        {
+            s = Wrap(s);
+            int lo = 0, hi = path.Length;
+            while (hi - lo > 1) { int mid = (lo + hi) / 2; if (cum[mid] <= s) lo = mid; else hi = mid; }
+            Vector3 a = path[lo], b = path[(lo + 1) % path.Length];
+            float seg = cum[lo + 1] - cum[lo];
+            pos = Vector3.Lerp(a, b, seg > 0f ? (s - cum[lo]) / seg : 0f);
+            tangent = (b - a).normalized;
+        }
+
+        float NearestS(Vector3 p)
+        {
+            int best = 0; float bd = float.MaxValue;
+            for (int i = 0; i < path.Length; i++) { float d = (path[i] - p).sqrMagnitude; if (d < bd) { bd = d; best = i; } }
+            return cum[best];
+        }
+
+        // ---------- update ----------
+        void Update()
+        {
+            if (cum == null) return;
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            Vector3 pp = player ? player.position : Vector3.zero;
+            // track the player's place along the loop cheaply: search near the last value
+            playerS = NearestNear(pp, playerS);
+
+            for (int i = 0; i < activeCars; i++) UpdateCar(cars[i], dt, pp);
+            for (int i = 0; i < activePeds; i++) UpdatePed(peds[i], dt, pp);
+        }
+
+        float NearestNear(Vector3 p, float s0)
+        {
+            float best = s0, bd = float.MaxValue;
+            for (float o = -60f; o <= 60f; o += 3f)
+            {
+                Sample(s0 + o, out var q, out _);
+                float d = (q - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = Wrap(s0 + o); }
+            }
+            if (bd > 80f * 80f) best = NearestS(p); // left the road or reset: full search
+            return best;
+        }
+
+        void UpdateCar(Agent a, float dt, Vector3 pp)
+        {
+            // gap to the next car ahead in the same lane
+            float gap = 999f;
+            for (int i = 0; i < activeCars; i++)
+            {
+                var o = cars[i];
+                if (o == a || o.dir != a.dir || o.offset != a.offset) continue;
+                float g = Wrap((o.s - a.s) * a.dir);
+                if (g < gap) gap = g;
+            }
+            gap -= CarLength;
+
+            Sample(a.s, out var c, out var tan);
+            Vector3 fwd = tan * a.dir, right = new Vector3(fwd.z, 0f, -fwd.x);
+            Vector3 pos = c + new Vector3(tan.z, 0f, -tan.x) * a.offset;
+
+            // brake for the player car when it is in or near our lane ahead
+            Vector3 d = pp - pos;
+            float along = Vector3.Dot(d, fwd), lateral = Mathf.Abs(Vector3.Dot(d, right));
+            if (along > 0f && along < 30f && lateral < 2.6f) gap = Mathf.Min(gap, along - CarLength);
+
+            float want = Mathf.Min(a.cruise, Mathf.Max(0f, (gap - 5f) * 0.9f));
+            float rate = want < a.speed ? 9f : 2.5f;
+            a.speed = Mathf.MoveTowards(a.speed, want, rate * dt);
+            a.s = Wrap(a.s + a.speed * dt * a.dir);
+
+            Sample(a.s, out c, out tan);
+            fwd = tan * a.dir;
+            pos = c + new Vector3(tan.z, 0f, -tan.x) * a.offset;
+            a.t.SetPositionAndRotation(pos, Quaternion.Slerp(a.t.rotation, Quaternion.LookRotation(fwd), 1f - Mathf.Exp(-dt * 10f)));
+
+            if ((pos - pp).sqrMagnitude > despawnRadius * despawnRadius) Respawn(a, false);
+        }
+
+        void UpdatePed(Agent a, float dt, Vector3 pp)
+        {
+            a.s = Wrap(a.s + a.speed * dt * a.dir);
+            Sample(a.s, out var c, out var tan);
+            Vector3 side = new Vector3(tan.z, 0f, -tan.x);
+            Vector3 pos = c + side * a.offset + Vector3.up * 0.12f;
+            // step away from a car coming onto the pavement
+            Vector3 d = pos - pp; d.y = 0f;
+            if (d.sqrMagnitude < 16f) pos += d.normalized * (4f - d.magnitude);
+            a.phase += dt * a.speed * 4f;
+            pos.y += Mathf.Abs(Mathf.Sin(a.phase)) * 0.05f;
+            a.t.SetPositionAndRotation(pos, Quaternion.LookRotation(tan * a.dir));
+            if ((pos - pp).sqrMagnitude > despawnRadius * despawnRadius) Respawn(a, false);
+        }
+
+        /// Puts an agent somewhere along the loop near the player. On the first spawn anywhere in
+        /// range; afterwards only out of sight range (150 to 350 m along the road).
+        void Respawn(Agent a, bool initial)
+        {
+            for (int tries = 0; tries < 12; tries++)
+            {
+                float off = initial ? Rand(-350f, 350f) : Rand(150f, 350f) * (rng.NextDouble() < 0.5 ? -1f : 1f);
+                float s = Wrap(playerS + off);
+                if (a.car)
+                {
+                    a.dir = rng.NextDouble() < 0.5 ? 1 : -1;
+                    a.offset = LaneOffsets[rng.Next(LaneOffsets.Length)] * a.dir;
+                    bool clear = true;
+                    foreach (var o in cars)
+                        if (o != a && o.dir == a.dir && o.offset == a.offset && Mathf.Abs(Wrap(o.s - s + length / 2f) - length / 2f) < 18f) { clear = false; break; }
+                    if (!clear) continue;
+                    a.cruise = Rand(10f, 16f); a.speed = a.cruise * 0.8f;
+                }
+                else
+                {
+                    a.dir = rng.NextDouble() < 0.5 ? 1 : -1;
+                    float side = rng.NextDouble() < 0.5 ? -1f : 1f;
+                    a.offset = side * (roadHalfWidth + Rand(0.7f, walkWidth - 0.7f));
+                    a.speed = Rand(1.1f, 1.7f);
+                }
+                Sample(s, out var c, out var tan);
+                Vector3 at = c + new Vector3(tan.z, 0f, -tan.x) * a.offset;
+                if (player && (at - player.position).sqrMagnitude < 30f * 30f) continue; // never on top of the player
+                a.s = s;
+                a.t.SetPositionAndRotation(c + new Vector3(tan.z, 0f, -tan.x) * a.offset, Quaternion.LookRotation(tan * a.dir));
+                return;
+            }
+        }
+
+        // ---------- visuals (built at runtime from primitives) ----------
+        Agent MakeCar(int i)
+        {
+            var root = new GameObject("Traffic car " + i).transform; root.SetParent(transform, false);
+            bool van = rng.NextDouble() < 0.18;
+            float len = van ? 4.8f : CarLength, h = van ? 1.9f : 1.35f;
+            var paint = paints != null && paints.Length > 0 ? paints[rng.Next(paints.Length)] : null;
+            var rb = root.gameObject.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None;
+            var col = root.gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, h / 2 + 0.15f, 0); col.size = new Vector3(1.8f, h, len);
+            Part(root, new Vector3(0, 0.62f, 0), new Vector3(1.8f, 0.6f, len), paint);
+            if (van) Part(root, new Vector3(0, 1.4f, -0.3f), new Vector3(1.76f, 1.0f, len - 1.2f), paint);
+            else Part(root, new Vector3(0, 1.15f, -0.25f), new Vector3(1.6f, 0.5f, 2.2f), glass);
+            if (!van) Part(root, new Vector3(0, 1.41f, -0.3f), new Vector3(1.56f, 0.04f, 1.9f), paint);
+            Part(root, new Vector3(0, 0.38f, 0), new Vector3(1.84f, 0.16f, len + 0.06f), trim);
+            foreach (int sx in new[] { -1, 1 })
+            {
+                Part(root, new Vector3(sx * 0.6f, 0.68f, len / 2 + 0.01f), new Vector3(0.34f, 0.12f, 0.04f), head);
+                Part(root, new Vector3(sx * 0.6f, 0.72f, -len / 2 - 0.01f), new Vector3(0.4f, 0.12f, 0.04f), tail);
+                foreach (float z in new[] { len * 0.32f, -len * 0.32f })
+                {
+                    var w = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    Destroy(w.GetComponent<Collider>());
+                    w.transform.SetParent(root, false);
+                    w.transform.localPosition = new Vector3(sx * 0.82f, 0.33f, z);
+                    w.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                    w.transform.localScale = new Vector3(0.64f, 0.11f, 0.64f);
+                    if (tyre) w.GetComponent<Renderer>().sharedMaterial = tyre;
+                }
+            }
+            return new Agent { t = root, car = true };
+        }
+
+        Agent MakePed(int i)
+        {
+            var root = new GameObject("Pedestrian " + i).transform; root.SetParent(transform, false);
+            float hgt = Rand(0.92f, 1.08f);
+            var cloth = clothes != null && clothes.Length > 0 ? clothes[rng.Next(clothes.Length)] : null;
+            var body = Part(root, new Vector3(0, 0.95f * hgt, 0), new Vector3(0.42f, 0.62f * hgt, 0.28f), cloth, PrimitiveType.Capsule);
+            Part(root, new Vector3(0, 1.72f * hgt, 0), new Vector3(0.22f, 0.24f, 0.22f), skin, PrimitiveType.Sphere);
+            Part(root, new Vector3(0.11f, 0.38f * hgt, 0), new Vector3(0.13f, 0.38f * hgt, 0.13f), trim, PrimitiveType.Capsule);
+            Part(root, new Vector3(-0.11f, 0.38f * hgt, 0), new Vector3(0.13f, 0.38f * hgt, 0.13f), trim, PrimitiveType.Capsule);
+            return new Agent { t = root, car = false, phase = Rand(0f, 6f) };
+        }
+
+        static GameObject Part(Transform parent, Vector3 pos, Vector3 scale, Material mat, PrimitiveType type = PrimitiveType.Cube)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos; go.transform.localScale = scale;
+            if (mat) go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go;
+        }
+    }
+}

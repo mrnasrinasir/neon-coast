@@ -16,6 +16,7 @@ namespace NeonCoast
         public Camera cam;
         public WorldTime world;
         public ChunkStreamer streamer;
+        public TrafficSystem traffic;
 
         UniversalRenderPipelineAsset urp;
         float origScale, origShadowDist;
@@ -50,6 +51,7 @@ namespace NeonCoast
                 data.renderPostProcessing = level > 0;
                 data.antialiasing = level == 1 ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
             }
+            if (traffic) traffic.SetDensity(level == 0 ? 10 : level == 1 ? 20 : 28, level == 0 ? 16 : level == 1 ? 30 : 44);
             if (streamer) streamer.radius = level == 0 ? 450f : level == 1 ? 700f : 1000f;
             if (world)
             {

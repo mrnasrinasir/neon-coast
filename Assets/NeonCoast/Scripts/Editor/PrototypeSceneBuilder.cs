@@ -132,7 +132,8 @@ namespace NeonCoast.EditorTools
         {
             public Material junction, slab, road, walk, ground, sand, ocean, trunk, frond, pole, lamp, white, glass, tyre, rim, darkTrim, paint, brakeOn, brakeOff, head, interior, pier, wheelFrame;
             public Material[] deco, tower, neon, trim, awning;
-            public Material storefront, billboard, stone, metal;
+            public Material storefront, billboard, stone, metal, skin;
+            public Material[] trafficPaint, clothes;
             public Material skybox;
 
             public Mats()
@@ -197,6 +198,13 @@ namespace NeonCoast.EditorTools
                 billboard = Lit("BillboardPanel", Hex("#141019"), 0.4f, 0f);
                 stone = Lit("Stone", Hex("#d9cfc1"), 0.2f, 0f);
                 metal = Lit("RoofMetal", Hex("#8d949c"), 0.5f, 0.7f);
+                string[] carCols = { "#2aa7a3", "#ff7a66", "#f2f0ea", "#1b1c20", "#b9bec6", "#f2c14e", "#7a1f2b", "#22345e", "#5c6b48" };
+                trafficPaint = new Material[carCols.Length];
+                for (int i = 0; i < carCols.Length; i++) trafficPaint[i] = Lit("TrafficPaint" + i, Hex(carCols[i]), 0.8f, 0.4f);
+                string[] clothCols = { "#ff7a66", "#2aa7a3", "#f6a6b8", "#ffffff", "#2b2d42", "#f2c14e", "#7fd6cf", "#9b5bff", "#3d5a80" };
+                clothes = new Material[clothCols.Length];
+                for (int i = 0; i < clothCols.Length; i++) clothes[i] = Lit("Clothes" + i, Hex(clothCols[i]), 0.2f, 0f);
+                skin = Lit("Skin", Hex("#c99a7a"), 0.3f, 0f);
 
                 // photo sky (Poly Haven, CC0) when present, else the procedural sky
                 var skyTex = Cc0("Sky_PinkSunrise", TexKind.Sky);
@@ -777,6 +785,16 @@ namespace NeonCoast.EditorTools
             var hud = mgr.AddComponent<PerfHud>(); hud.car = car; hud.rig = rig; hud.world = world; hud.quality = q;
             var streamer = mgr.AddComponent<ChunkStreamer>();
             streamer.chunks = chunkRoots.ToArray(); streamer.target = rig.transform; q.streamer = streamer;
+
+            // step 8: ambient traffic and pedestrians on the loop road
+            var traffic = mgr.AddComponent<TrafficSystem>();
+            var centre = new Vector3[Samples];
+            for (int i = 0; i < Samples; i++) centre[i] = road[i].p;
+            traffic.path = centre; traffic.player = car.transform;
+            traffic.paints = m.trafficPaint; traffic.clothes = m.clothes; traffic.skin = m.skin;
+            traffic.glass = m.glass; traffic.tyre = m.tyre; traffic.head = m.head; traffic.tail = m.brakeOff; traffic.trim = m.darkTrim;
+            traffic.roadHalfWidth = RoadW / 2f; traffic.walkWidth = Walk;
+            q.traffic = traffic;
         }
     }
 }
