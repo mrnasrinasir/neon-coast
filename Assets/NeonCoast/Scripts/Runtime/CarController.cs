@@ -52,15 +52,15 @@ namespace NeonCoast
         {
             new CarSpec { name = "Sports coupe", paint = new Color(0.05f, 0.55f, 0.58f), mass = 1250f, comForward = -0.15f,
                 maxTorque = 330f, peakRpm = 5200f, redline = 7400f, drive = Drive.Rear, grip = 1.18f, rearGrip = 1.0f,
-                spring = 40000f, damper = 3400f, antiRoll = 11000f, maxSteerDeg = 34f, steerSpeed = 4.5f, dragArea = 0.66f },
+                spring = 40000f, damper = 3400f, antiRoll = 11000f, maxSteerDeg = 38f, steerSpeed = 6f, dragArea = 0.66f },
             new CarSpec { name = "Convertible GT", paint = new Color(0.86f, 0.32f, 0.26f), mass = 1520f, comForward = 0.12f, comHeight = 0.42f,
                 maxTorque = 420f, peakRpm = 4000f, redline = 6400f, gears = new[] { 3.1f, 2.0f, 1.42f, 1.1f, 0.88f, 0.72f }, finalDrive = 3.4f,
                 drive = Drive.Rear, grip = 1.02f, rearGrip = 0.96f, spring = 30000f, damper = 2900f, antiRoll = 7000f,
-                maxSteerDeg = 31f, steerSpeed = 3.2f, brakeForce = 16000f, dragArea = 0.8f },
+                maxSteerDeg = 35f, steerSpeed = 4.8f, brakeForce = 16000f, dragArea = 0.8f },
             new CarSpec { name = "Performance saloon", paint = new Color(0.92f, 0.92f, 0.9f), mass = 1420f, comForward = 0.15f,
                 maxTorque = 360f, peakRpm = 4500f, redline = 6900f, drive = Drive.All, rearTorqueShare = 0.6f,
                 grip = 1.12f, rearGrip = 1.03f, spring = 38000f, damper = 3300f, antiRoll = 10000f,
-                maxSteerDeg = 33f, steerSpeed = 3.8f, brakeForce = 16500f, dragArea = 0.74f },
+                maxSteerDeg = 37f, steerSpeed = 5.4f, brakeForce = 16500f, dragArea = 0.74f },
         };
         public int carIndex;
         public bool assists = true;
@@ -242,8 +242,10 @@ namespace NeonCoast
 
             // ---- steering: smoothed, reduced with speed (more strongly with assists) ----
             float steerTarget = cmd.steer;
-            steer = Mathf.MoveTowards(steer, steerTarget, c.steerSpeed * dt);
-            float speedFactor = 1f + Mathf.Abs(fwdSpeed) / (assists ? 22f : 45f);
+            // return to centre faster than turning in, so quick left-right changes feel responsive
+            float steerRate = Mathf.Abs(steerTarget) < Mathf.Abs(steer) || steerTarget * steer < 0f ? c.steerSpeed * 1.6f : c.steerSpeed;
+            steer = Mathf.MoveTowards(steer, steerTarget, steerRate * dt);
+            float speedFactor = 1f + Mathf.Abs(fwdSpeed) / (assists ? 40f : 60f); // gentle: keeps plenty of lock at city speeds
             steerAngle = steer * c.maxSteerDeg / speedFactor;
 
             // ---- gearbox: brake held at a standstill selects reverse ----
