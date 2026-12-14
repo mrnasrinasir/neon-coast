@@ -18,8 +18,9 @@ Menu: **Neon Coast > Web Build > WebGL 2 - Build and Run** (or WebGPU). Output g
 
 ## Controls
 
-Keyboard: W/S drive and brake (hold S when stopped to reverse), A/D steer, Space handbrake, C camera, T time of day, R rain, G assists, Q quality, 1-3 or Tab car, Enter reset, F1 hide HUD.
-Controller: triggers, left stick, A handbrake, Y camera, LB time, RB rain, X assists, D-pad right car, Start reset.
+Keyboard: W/S drive and brake (hold S when stopped to reverse), A/D steer, Space handbrake, C camera, drag the mouse to look around, T time of day, R rain, G assists, Q quality, 1-3 or Tab car, Enter reset, F1 hide HUD.
+Controller: triggers, left stick, A handbrake, Y camera, right stick look around, LB time, RB rain, X assists, D-pad right car, Start reset.
+Touch: drag a finger on empty screen to look around. The view eases back behind the car after a moment.
 Touch (phones and tablets): on-screen steer, gas, brake and handbrake buttons appear after the first touch, with the toggles along the top.
 
 ## Automatic web build

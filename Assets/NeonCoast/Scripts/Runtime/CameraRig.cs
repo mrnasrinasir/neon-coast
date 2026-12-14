@@ -4,6 +4,8 @@ using UnityEngine.InputSystem;
 namespace NeonCoast
 {
     /// Exterior chase camera and interior cockpit camera. C or gamepad Y switches.
+    /// Look around: drag with the mouse (either button), the gamepad right stick, or a finger on
+    /// empty screen. After a moment without input the view eases back behind the car.
     [RequireComponent(typeof(Camera))]
     public class CameraRig : MonoBehaviour
     {
@@ -14,6 +16,8 @@ namespace NeonCoast
 
         Camera cam;
         float camYaw;
+        float lookYaw, lookPitch, idle = 99f;   // orbit offset from the default view, seconds since last look input
+        const float ReturnDelay = 1.2f;
 
         public string ModeName => cockpit ? "Interior" : "Chase";
 
@@ -30,22 +34,62 @@ namespace NeonCoast
             if (DriveInput.Pressed(Key.C, g => g.buttonNorth)) { cockpit = !cockpit; Apply(); }
             float dt = Time.deltaTime;
             float spd = Mathf.Abs(car.Speed);
+            ReadLook(dt);
 
             if (cockpit && cockpitAnchor)
             {
-                transform.SetPositionAndRotation(cockpitAnchor.position, cockpitAnchor.rotation);
+                lookYaw = Mathf.Clamp(lookYaw, -110f, 110f); lookPitch = Mathf.Clamp(lookPitch, -25f, 30f);
+                transform.SetPositionAndRotation(cockpitAnchor.position, cockpitAnchor.rotation * Quaternion.Euler(lookPitch, lookYaw, 0f));
                 cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, 68f, dt * 3f);
                 return;
             }
 
             camYaw = Mathf.LerpAngle(camYaw, car.transform.eulerAngles.y, 1f - Mathf.Exp(-dt * 4f));
+            lookPitch = Mathf.Clamp(lookPitch, -12f, 55f);
             var yaw = Quaternion.Euler(0f, camYaw, 0f);
+            var orbit = Quaternion.Euler(0f, camYaw + lookYaw, 0f) * Quaternion.Euler(lookPitch, 0f, 0f);
             float back = 6.5f + spd * 0.03f;
-            Vector3 want = car.transform.position + yaw * new Vector3(0f, 2.2f, -back);
-            transform.position = Vector3.Lerp(transform.position, want, 1f - Mathf.Exp(-dt * 8f));
-            Vector3 look = car.transform.position + yaw * Vector3.forward * 4f + Vector3.up;
+            Vector3 pivot = car.transform.position + Vector3.up * 1.1f;
+            Vector3 want = pivot + orbit * new Vector3(0f, 1.1f, -back);
+            if (want.y < car.transform.position.y + 0.4f) want.y = car.transform.position.y + 0.4f; // stay above the road
+            // follow tightly while orbiting so the drag feels direct, softly while chasing
+            float follow = idle < ReturnDelay ? 20f : 8f;
+            transform.position = Vector3.Lerp(transform.position, want, 1f - Mathf.Exp(-dt * follow));
+            float lead = Mathf.Lerp(4f, 0f, Mathf.Clamp01(Mathf.Abs(Mathf.DeltaAngle(0f, lookYaw)) / 60f));
+            Vector3 look = pivot + yaw * Vector3.forward * lead;
             transform.rotation = Quaternion.LookRotation(look - transform.position);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Min(80f, 60f + spd * 0.25f), dt * 3f);
+        }
+
+        void ReadLook(float dt)
+        {
+            Vector2 d = Vector2.zero;   // degrees this frame
+            var mouse = Mouse.current;
+            if (mouse != null && (mouse.rightButton.isPressed || mouse.leftButton.isPressed) && !TouchControls.Active)
+                d += mouse.delta.ReadValue() * 0.25f;
+            var pad = Gamepad.current;
+            if (pad != null)
+            {
+                Vector2 st = pad.rightStick.ReadValue();
+                if (st.sqrMagnitude > 0.04f) d += new Vector2(st.x, -st.y) * 160f * dt;
+            }
+            d += TouchControls.LookDelta * 220f;
+
+            if (d.sqrMagnitude > 0.0001f)
+            {
+                lookYaw = Mathf.DeltaAngle(0f, lookYaw + d.x);
+                lookPitch -= d.y;
+                idle = 0f;
+                return;
+            }
+            idle += dt;
+            if (idle > ReturnDelay)
+            {
+                // ease back behind the car (faster when driving)
+                float k = 1f - Mathf.Exp(-dt * (Mathf.Abs(car.Speed) > 2f ? 3f : 1.2f));
+                lookYaw = Mathf.LerpAngle(lookYaw, 0f, k);
+                lookPitch = Mathf.Lerp(lookPitch, 0f, k);
+            }
         }
 
         void Apply()

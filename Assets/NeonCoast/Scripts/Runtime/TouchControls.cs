@@ -21,6 +21,10 @@ namespace NeonCoast
         public static float Throttle { get; private set; }
         public static float Brake { get; private set; }
         public static bool Handbrake { get; private set; }
+        /// Camera look drag this frame from a finger that started away from the buttons (fraction of screen height).
+        public static Vector2 LookDelta { get; private set; }
+
+        readonly HashSet<int> lookTouches = new HashSet<int>();
 
         static readonly HashSet<Key> tapped = new HashSet<Key>();
         static int tappedFrame = -1;
@@ -37,6 +41,7 @@ namespace NeonCoast
 
         void Update()
         {
+            LookDelta = Vector2.zero;
             var ts = Touchscreen.current;
             if (ts == null) { Active = false; return; }
             if (!Active && ts.primaryTouch.press.isPressed) Active = true;
@@ -45,6 +50,7 @@ namespace NeonCoast
             Layout();
             for (int i = 0; i < held.Length; i++) held[i] = false;
             tapped.Clear();
+            Vector2 look = Vector2.zero;
             foreach (var t in ts.touches)
             {
                 if (!t.press.isPressed && !t.press.wasReleasedThisFrame) continue;
@@ -60,11 +66,27 @@ namespace NeonCoast
                 }
                 if (t.press.wasPressedThisFrame)
                     foreach (var b in topRow) if (b.rect.Contains(p)) { tapped.Add(b.key); tappedFrame = Time.frameCount; }
+                // a finger that lands on empty screen drags the camera around
+                int id = t.touchId.ReadValue();
+                if (t.press.wasPressedThisFrame && !OnAnyButton(p)) lookTouches.Add(id);
+                if (lookTouches.Contains(id))
+                {
+                    if (t.press.isPressed) look += t.delta.ReadValue() / Mathf.Max(1f, Screen.height);
+                    else lookTouches.Remove(id);
+                }
             }
+            LookDelta = look;
             Steer = (held[1] ? 1f : 0f) - (held[0] ? 1f : 0f);
             Throttle = held[2] ? 1f : 0f;
             Brake = held[3] ? 1f : 0f;
             Handbrake = held[4];
+        }
+
+        bool OnAnyButton(Vector2 p)
+        {
+            if (left.Contains(p) || right.Contains(p) || gas.Contains(p) || brake.Contains(p) || hand.Contains(p)) return true;
+            foreach (var b in topRow) if (b.rect.Contains(p)) return true;
+            return false;
         }
 
         void Layout()
