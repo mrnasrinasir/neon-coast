@@ -1,0 +1,206 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace NeonCoast
+{
+    /// Day / sunset / night blending and dry / rain weather for the prototype.
+    /// T (or gamepad left shoulder) cycles time; R (or right shoulder) toggles rain.
+    public class WorldTime : MonoBehaviour
+    {
+        [System.Serializable]
+        public struct TimeKey
+        {
+            public string name;
+            public Color skyTint, ground, ambientSky, ambientEquator, ambientGround, fog, sun;
+            public float skyExposure, sunIntensity, sunElevation, sunAzimuth, neon, windows, lamps, bloom;
+        }
+
+        public TimeKey[] keys =
+        {
+            new TimeKey { name = "Day", skyTint = new Color(0.5f,0.55f,0.6f), ground = new Color(0.55f,0.5f,0.45f),
+                ambientSky = new Color(0.62f,0.75f,0.95f), ambientEquator = new Color(0.75f,0.75f,0.72f), ambientGround = new Color(0.45f,0.4f,0.33f),
+                fog = new Color(0.74f,0.84f,0.92f), sun = new Color(1f,0.95f,0.85f),
+                skyExposure = 1.3f, sunIntensity = 1.6f, sunElevation = 50f, sunAzimuth = 160f, neon = 0.6f, windows = 0f, lamps = 0f, bloom = 0.3f },
+            new TimeKey { name = "Sunset", skyTint = new Color(0.55f,0.45f,0.6f), ground = new Color(0.6f,0.42f,0.38f),
+                ambientSky = new Color(0.55f,0.5f,0.75f), ambientEquator = new Color(0.95f,0.6f,0.45f), ambientGround = new Color(0.3f,0.22f,0.25f),
+                fog = new Color(0.9f,0.62f,0.5f), sun = new Color(1f,0.6f,0.32f),
+                skyExposure = 1.1f, sunIntensity = 1.3f, sunElevation = 4f, sunAzimuth = 120f, neon = 1.6f, windows = 0.5f, lamps = 0.5f, bloom = 0.6f },
+            new TimeKey { name = "Night", skyTint = new Color(0.25f,0.2f,0.45f), ground = new Color(0.08f,0.06f,0.12f),
+                ambientSky = new Color(0.12f,0.12f,0.28f), ambientEquator = new Color(0.16f,0.1f,0.22f), ambientGround = new Color(0.05f,0.04f,0.07f),
+                fog = new Color(0.1f,0.07f,0.18f), sun = new Color(0.5f,0.55f,1f),
+                skyExposure = 0.08f, sunIntensity = 0.15f, sunElevation = 40f, sunAzimuth = 60f, neon = 4f, windows = 1.6f, lamps = 1f, bloom = 1.1f },
+        };
+
+        [Header("Scene references (set by the scene builder)")]
+        public Light sun;
+        public Material skybox;
+        public Material[] roadMaterials;
+        public Material[] neonMaterials;
+        public Material[] windowMaterials;
+        public Material lampMaterial;
+        public Volume volume;
+        public ParticleSystem rain;
+        public ReflectionProbe probe;
+        public Transform follow;
+        public Vector3[] lampPositions;
+
+        [Header("State")]
+        public float phase = 1f;      // 0 day, 1 sunset, 2 night (blended)
+        public int targetPhase = 1;
+        public bool wet;
+        public float wetness;
+
+        public string PhaseName => keys[targetPhase].name;
+        public int ProbeMode { get; set; } = 1; // 0 sky only, 1 on change, 2 continuous (set by QualityPresets)
+        public bool LampLightsEnabled { get; set; } = true;
+
+        readonly List<Light> lampPool = new List<Light>();
+        readonly Dictionary<Material, Color> baseEmission = new Dictionary<Material, Color>();
+        Bloom bloom;
+        float lastPhase = -1f, lastWet = -1f, probeTimer, lampTimer;
+
+        void Start()
+        {
+            foreach (var m in neonMaterials) Remember(m);
+            foreach (var m in windowMaterials) Remember(m);
+            Remember(lampMaterial);
+            if (volume && volume.profile) volume.profile.TryGet(out bloom);
+            for (int i = 0; i < 8; i++)
+            {
+                var go = new GameObject("LampLight" + i);
+                go.transform.SetParent(transform);
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.range = 28f;
+                l.color = new Color(1f, 0.72f, 0.45f);
+                l.shadows = LightShadows.None;
+                lampPool.Add(l);
+            }
+            RenderSettings.sun = sun;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            Apply(true);
+        }
+
+        void Remember(Material m)
+        {
+            if (m && !baseEmission.ContainsKey(m)) baseEmission[m] = m.GetColor("_EmissionColor");
+        }
+
+        void Update()
+        {
+            if (DriveInput.Pressed(UnityEngine.InputSystem.Key.T, g => g.leftShoulder)) targetPhase = (targetPhase + 1) % keys.Length;
+            if (DriveInput.Pressed(UnityEngine.InputSystem.Key.R, g => g.rightShoulder)) wet = !wet;
+
+            float dt = Time.deltaTime;
+            phase = Mathf.MoveTowards(phase, targetPhase, dt * 0.6f); // night back to day passes through sunset
+            wetness = Mathf.MoveTowards(wetness, wet ? 1f : 0f, dt * 0.5f);
+            Apply(false);
+        }
+
+        TimeKey Sample(float p)
+        {
+            p = Mathf.Clamp(p, 0f, 2f);
+            int i = Mathf.Min(1, Mathf.FloorToInt(p));
+            float t = p - i;
+            var a = keys[i]; var b = keys[i + 1];
+            return new TimeKey
+            {
+                skyTint = Color.Lerp(a.skyTint, b.skyTint, t), ground = Color.Lerp(a.ground, b.ground, t),
+                ambientSky = Color.Lerp(a.ambientSky, b.ambientSky, t), ambientEquator = Color.Lerp(a.ambientEquator, b.ambientEquator, t),
+                ambientGround = Color.Lerp(a.ambientGround, b.ambientGround, t), fog = Color.Lerp(a.fog, b.fog, t), sun = Color.Lerp(a.sun, b.sun, t),
+                skyExposure = Mathf.Lerp(a.skyExposure, b.skyExposure, t), sunIntensity = Mathf.Lerp(a.sunIntensity, b.sunIntensity, t),
+                sunElevation = Mathf.Lerp(a.sunElevation, b.sunElevation, t), sunAzimuth = Mathf.LerpAngle(a.sunAzimuth, b.sunAzimuth, t),
+                neon = Mathf.Lerp(a.neon, b.neon, t), windows = Mathf.Lerp(a.windows, b.windows, t), lamps = Mathf.Lerp(a.lamps, b.lamps, t),
+                bloom = Mathf.Lerp(a.bloom, b.bloom, t),
+            };
+        }
+
+        void Apply(bool force)
+        {
+            float p = phase;
+            var k = Sample(p);
+            float w = wetness;
+            Color grey = new Color(0.45f, 0.47f, 0.52f);
+
+            if (sun)
+            {
+                sun.transform.rotation = Quaternion.Euler(k.sunElevation, k.sunAzimuth, 0f);
+                sun.color = k.sun;
+                sun.intensity = k.sunIntensity * Mathf.Lerp(1f, 0.45f, w);
+            }
+            if (skybox)
+            {
+                skybox.SetColor("_SkyTint", Color.Lerp(k.skyTint, grey, w * 0.6f));
+                skybox.SetColor("_GroundColor", k.ground);
+                skybox.SetFloat("_Exposure", k.skyExposure * Mathf.Lerp(1f, 0.6f, w));
+                skybox.SetFloat("_AtmosphereThickness", Mathf.Lerp(1f, 1.6f, w));
+            }
+            RenderSettings.ambientSkyColor = Color.Lerp(k.ambientSky, k.ambientSky * 0.7f, w);
+            RenderSettings.ambientEquatorColor = k.ambientEquator;
+            RenderSettings.ambientGroundColor = k.ambientGround;
+            RenderSettings.fogColor = Color.Lerp(k.fog, k.fog * 0.6f + grey * 0.4f, w);
+            RenderSettings.fogDensity = 0.0016f + w * 0.0025f;
+
+            foreach (var m in roadMaterials)
+                if (m) m.SetFloat("_Smoothness", Mathf.Lerp(0.12f, 0.88f, w));
+            foreach (var m in neonMaterials) SetEmission(m, k.neon);
+            foreach (var m in windowMaterials) SetEmission(m, k.windows);
+            SetEmission(lampMaterial, Mathf.Max(0.05f, k.lamps * 3f));
+            if (bloom) bloom.intensity.value = k.bloom + w * 0.2f;
+
+            if (rain)
+            {
+                var em = rain.emission;
+                em.rateOverTime = 6000f * w;
+                if (w > 0.01f && !rain.isPlaying) rain.Play();
+                if (w <= 0.01f && rain.isPlaying) rain.Stop();
+            }
+
+            UpdateLamps(k.lamps);
+            UpdateProbe(force || Mathf.Abs(p - lastPhase) > 0.05f || Mathf.Abs(w - lastWet) > 0.1f);
+            if (force || Mathf.Abs(p - lastPhase) > 0.05f) { DynamicGI.UpdateEnvironment(); }
+            if (Mathf.Abs(p - lastPhase) > 0.05f || force) lastPhase = p;
+            if (Mathf.Abs(w - lastWet) > 0.1f || force) lastWet = w;
+        }
+
+        void SetEmission(Material m, float k)
+        {
+            if (m && baseEmission.TryGetValue(m, out var c)) m.SetColor("_EmissionColor", c * k);
+        }
+
+        void UpdateLamps(float k)
+        {
+            lampTimer -= Time.deltaTime;
+            if (lampTimer > 0f || follow == null || lampPositions == null) return;
+            lampTimer = 0.2f;
+            Vector3 c = follow.position;
+            // pick the 8 nearest lamps (simple partial selection; ~200 lamps)
+            var nearest = new List<(float d, Vector3 p)>(lampPositions.Length);
+            foreach (var lp in lampPositions) nearest.Add(((lp - c).sqrMagnitude, lp));
+            nearest.Sort((a, b) => a.d.CompareTo(b.d));
+            for (int i = 0; i < lampPool.Count; i++)
+            {
+                var l = lampPool[i];
+                bool on = LampLightsEnabled && k > 0.05f && i < nearest.Count;
+                l.enabled = on;
+                if (on) { l.transform.position = nearest[i].p + Vector3.down * 0.4f; l.intensity = k * 6f; }
+            }
+        }
+
+        void UpdateProbe(bool changed)
+        {
+            if (!probe) return;
+            if (follow) probe.transform.position = follow.position + Vector3.up;
+            if (ProbeMode == 0) { probe.enabled = false; return; }
+            probe.enabled = true;
+            probeTimer -= Time.deltaTime;
+            bool due = ProbeMode == 2 ? probeTimer <= 0f : changed;
+            if (due) { probe.RenderProbe(); probeTimer = 0.25f; }
+        }
+    }
+}
