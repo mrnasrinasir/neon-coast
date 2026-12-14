@@ -52,5 +52,6 @@ Import models as glTF (`.glb`) through the [glTFast](https://github.com/Unity-Te
 | --- | --- |
 | 1. Browser prototype | Done; mechanics confirmed in Editor (14 Dec 2026) |
 | 2. Measure targets | Done for Chrome on RTX 3070 Ti desktop: 60 fps at 1080p on High, night, rain (vsync-limited). Laptops and WebGPU untested. |
-| 4. Driving model | In progress: physics vehicle (suspension, tyres, engine, gearbox), three car presets, assists, touch controls |
+| 4. Driving model | Done (feel tuning ongoing): physics vehicle (suspension, tyres, engine, gearbox), three car presets, assists, touch controls |
+| 5. World blockout | In review: street grid for Oceanfront, Neon district and Downtown, pavements, street lights, chunk streaming |
 | 3. Project foundation | Done 14 Dec 2026: repo, Git LFS, web build tools, automatic WebGL build to GitHub Pages (16.2 MB build). glTFast to be added via Package Manager. |
