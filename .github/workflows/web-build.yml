@@ -59,6 +59,9 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           targetPlatform: WebGL
+          # unity-builder v4 defaults to image version 3, which has no 6000.7 build; use version 4.
+          # Update this tag when ProjectSettings/ProjectVersion.txt changes.
+          customImage: unityci/editor:ubuntu-6000.7.0f1-webgl-4
           buildMethod: NeonCoast.EditorTools.WebBuildTools.BuildForCI
           buildsPath: build
 
