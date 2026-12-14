@@ -396,7 +396,6 @@ namespace NeonCoast.EditorTools
                 }
             }
         }
-        }
 
         static void MakeBuilding(Transform parent, Mats m, Vector3 c, float yaw, float w, float dp, float h, string zone, int front)
         {
