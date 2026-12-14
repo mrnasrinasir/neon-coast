@@ -11,6 +11,9 @@ namespace NeonCoast
     [RequireComponent(typeof(Rigidbody))]
     public class CarController : MonoBehaviour
     {
+        const float EngineBrake = 0.3f;         // share of peak torque the engine resists with off-throttle
+        const float RollingResistance = 0.015f; // tyre rolling resistance coefficient (typical road car)
+
         public enum Drive { Rear, Front, All }
 
         [System.Serializable]
@@ -274,6 +277,16 @@ namespace NeonCoast
             float engineForce = shiftTimer > 0.1f ? 0f : throttle * c.maxTorque * torqueCurve * driveRatio * 0.85f / wheelRadius;
             if (Rpm >= c.redline - 50f && rpm >= c.redline) engineForce = 0f; // limiter
 
+            // engine braking: off the throttle, the engine drags the driven wheels back.
+            // Stronger at high rpm and in low gears, like a real car coasting in gear.
+            float coast = Mathf.Clamp01(1f - throttle * 4f);
+            if (coast > 0f && shiftTimer <= 0.1f && Mathf.Abs(fwdSpeed) > 0.5f)
+            {
+                float rpmFrac = Mathf.InverseLerp(c.idleRpm, c.redline, rpm);
+                float brakeTorque = c.maxTorque * EngineBrake * (0.35f + 0.65f * rpmFrac);
+                engineForce -= Mathf.Sign(fwdSpeed) * coast * brakeTorque * Mathf.Abs(driveRatio) * 0.85f / wheelRadius;
+            }
+
             // ---- suspension ----
             int groundedCount = 0;
             for (int i = 0; i < w.Length; i++)
@@ -340,7 +353,7 @@ namespace NeonCoast
                         fx -= Mathf.Sign(vLong) * Mathf.Min(fb, limit);
                     }
                 }
-                fx -= vLong * fz * 0.0015f;                                                                    // rolling resistance
+                fx -= Mathf.Clamp(vLong, -1f, 1f) * fz * RollingResistance;                                    // rolling resistance
 
                 // lateral: slip angle with a saturating curve
                 float slip = Mathf.Atan2(vLat, Mathf.Max(Mathf.Abs(vLong), 3f));
