@@ -694,7 +694,7 @@ namespace NeonCoast.EditorTools
             var lights = new List<Light>();
             var hl = new GameObject("Headlights").AddComponent<Light>();
             hl.transform.SetParent(body, false); hl.transform.localPosition = new Vector3(0, 0.6f, 2.3f); hl.transform.localRotation = Quaternion.Euler(6, 0, 0);
-            hl.type = LightType.Spot; hl.spotAngle = 60; hl.range = 60; hl.intensity = 8; hl.color = new Color(1f, 0.95f, 0.85f);
+            hl.type = LightType.Spot; hl.spotAngle = 70; hl.innerSpotAngle = 35; hl.range = 90; hl.intensity = 30; hl.color = new Color(1f, 0.95f, 0.85f);
             lights.Add(hl);
 
             ctrl.body = body; ctrl.wheels = wheels.ToArray(); ctrl.frontWheelPivots = pivots.ToArray();
@@ -769,7 +769,7 @@ namespace NeonCoast.EditorTools
             var world = mgr.AddComponent<WorldTime>();
             world.sun = sun; world.skybox = m.skybox; world.roadMaterials = new[] { m.road, m.junction, m.slab, m.walk };
             world.neonMaterials = m.neon; var wins = new List<Material>(m.deco); wins.AddRange(m.tower); wins.Add(m.storefront); world.windowMaterials = wins.ToArray();
-            world.lampMaterial = m.lamp; world.volume = vol; world.rain = ps; world.probe = probe; world.follow = car.transform;
+            world.lampMaterial = m.lamp; world.headlightMaterial = m.head; world.volume = vol; world.rain = ps; world.probe = probe; world.follow = car.transform;
             world.lampPositions = lamps.ToArray();
             var q = mgr.AddComponent<QualityPresets>(); q.sun = sun; q.cam = rig.GetComponent<Camera>(); q.world = world;
             var hud = mgr.AddComponent<PerfHud>(); hud.car = car; hud.rig = rig; hud.world = world; hud.quality = q;

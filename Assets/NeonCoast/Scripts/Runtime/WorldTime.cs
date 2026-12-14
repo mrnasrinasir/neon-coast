@@ -45,6 +45,7 @@ namespace NeonCoast
         public ParticleSystem rain;
         public ReflectionProbe probe;
         public Transform follow;
+        public Material headlightMaterial;     // glowing lens on the car, brighter when the lights are on
         public Vector3[] lampPositions;
 
         [Header("State")]
@@ -73,6 +74,7 @@ namespace NeonCoast
                 if (m && !roadBase.ContainsKey(m)) roadBase[m] = (m.GetColor("_BaseColor"), m.GetFloat("_Smoothness"));
             foreach (var m in windowMaterials) Remember(m);
             Remember(lampMaterial);
+            Remember(headlightMaterial);
             if (volume && volume.profile) volume.profile.TryGet(out bloom);
             for (int i = 0; i < 8; i++)
             {
@@ -187,6 +189,7 @@ namespace NeonCoast
             }
 
             UpdateLamps(k.lamps);
+            UpdateCarLights(k.lamps > 0.05f || w > 0.5f);
             UpdateProbe(force || Mathf.Abs(p - lastPhase) > 0.05f || Mathf.Abs(w - lastWet) > 0.1f);
             if (force || Mathf.Abs(p - lastPhase) > 0.05f) { DynamicGI.UpdateEnvironment(); }
             if (Mathf.Abs(p - lastPhase) > 0.05f || force) lastPhase = p;
@@ -213,8 +216,22 @@ namespace NeonCoast
                 var l = lampPool[i];
                 bool on = LampLightsEnabled && k > 0.05f && i < nearest.Count;
                 l.enabled = on;
-                if (on) { l.transform.position = nearest[i].p + Vector3.down * 0.4f; l.intensity = k * 6f; }
+                if (on) { l.transform.position = nearest[i].p + Vector3.down * 0.4f; l.intensity = k * 10f; }
             }
+        }
+
+        Light[] carLights;
+        bool carLightsOn, carLightsSet;
+
+        /// Car headlights switch on from sunset, at night and in heavy rain.
+        void UpdateCarLights(bool on)
+        {
+            if (carLightsSet && on == carLightsOn) return;
+            carLightsSet = true; carLightsOn = on;
+            if (carLights == null && follow) carLights = follow.GetComponentsInChildren<Light>(true);
+            if (carLights != null)
+                foreach (var l in carLights) if (l) l.enabled = on;
+            SetEmission(headlightMaterial, on ? 4f : 0.6f);
         }
 
         void UpdateProbe(bool changed)
