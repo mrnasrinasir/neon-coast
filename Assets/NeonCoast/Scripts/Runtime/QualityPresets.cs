@@ -55,6 +55,7 @@ namespace NeonCoast
             {
                 world.ProbeMode = level; // 0 sky only, 1 refresh on change, 2 refresh continuously near the car
                 world.LampLightsEnabled = level > 0;
+                world.WetSmoothness = level == 0 ? 0.7f : level == 1 ? 0.84f : 0.9f; // wet-road reflections per preset
             }
         }
 

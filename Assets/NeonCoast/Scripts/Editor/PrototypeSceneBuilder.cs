@@ -131,7 +131,8 @@ namespace NeonCoast.EditorTools
         class Mats
         {
             public Material junction, slab, road, walk, ground, sand, ocean, trunk, frond, pole, lamp, white, glass, tyre, rim, darkTrim, paint, brakeOn, brakeOff, head, interior, pier, wheelFrame;
-            public Material[] deco, tower, neon;
+            public Material[] deco, tower, neon, trim, awning;
+            public Material storefront, billboard, stone, metal;
             public Material skybox;
 
             public Mats()
@@ -184,6 +185,18 @@ namespace NeonCoast.EditorTools
                 string[] neonCols = { "#29f0ff", "#ff3fb4", "#ff6ad5", "#9b5bff", "#4dffb8" };
                 neon = new Material[neonCols.Length];
                 for (int i = 0; i < neonCols.Length; i++) { neon[i] = Lit("Neon" + i, Color.black, 0.5f, 0f, Hex(neonCols[i])); neon[i].SetFloat("_Cull", 0f); }
+
+                // art pass palette: teal, coral, sunset yellow and white trims (Notion art guidance)
+                string[] trimCols = { "#f4f1ea", "#2aa7a3", "#ff7a66", "#ffc56b" };
+                trim = new Material[trimCols.Length];
+                for (int i = 0; i < trimCols.Length; i++) trim[i] = Lit("Trim" + i, Hex(trimCols[i]), 0.35f, 0f);
+                string[] awningCols = { "#ff7a66", "#2aa7a3", "#f6a6b8", "#ffc56b", "#7fd6cf" };
+                awning = new Material[awningCols.Length];
+                for (int i = 0; i < awningCols.Length; i++) { awning[i] = Lit("Awning" + i, Hex(awningCols[i]), 0.2f, 0f); awning[i].SetFloat("_Cull", 0f); }
+                storefront = Lit("Storefront", Hex("#1b252e"), 0.92f, 0.3f, Hex("#ffd2a0") * 0.5f);
+                billboard = Lit("BillboardPanel", Hex("#141019"), 0.4f, 0f);
+                stone = Lit("Stone", Hex("#d9cfc1"), 0.2f, 0f);
+                metal = Lit("RoofMetal", Hex("#8d949c"), 0.5f, 0.7f);
 
                 skybox = new Material(Shader.Find("Skybox/Procedural"));
                 skybox.SetFloat("_SunSize", 0.035f);
@@ -397,36 +410,6 @@ namespace NeonCoast.EditorTools
             }
         }
 
-        static void MakeBuilding(Transform parent, Mats m, Vector3 c, float yaw, float w, float dp, float h, string zone, int front)
-        {
-            var b = new GameObject("Building").transform; b.SetParent(parent, false);
-            b.localPosition = c; b.localRotation = Quaternion.Euler(0, yaw, 0);
-            bool tower = zone == "downtown" && h > 38;
-            var mat = tower ? Pick(m.tower) : Pick(m.deco);
-            Cube("Body", b, new Vector3(0, h / 2, 0), new Vector3(dp, h, w), mat, true);
-            if (!tower && rng.NextDouble() < 0.6)
-            {
-                float ch = R(3, 7);
-                Cube("Crown", b, new Vector3(0, h + ch / 2, 0), new Vector3(dp * 0.55f, ch, w * 0.45f), mat, false);
-                Cube("Fin", b, new Vector3(front * (dp / 2 + 0.4f), (h + ch) / 2, 0), new Vector3(0.8f, h + ch, 1.4f), m.white, false);
-            }
-            double neonChance = zone == "neon" ? 1.0 : zone == "ocean" ? 0.55 : 0.15;
-            if (rng.NextDouble() < neonChance)
-            {
-                var n = Pick(m.neon);
-                float fx = front * (dp / 2 + 0.15f);
-                Cube("NeonBand", b, new Vector3(fx, h * 0.33f, 0), new Vector3(0.3f, 0.35f, w * 0.9f), n, false);
-                Cube("NeonBandTop", b, new Vector3(fx, h - 0.8f, 0), new Vector3(0.3f, 0.3f, w * 0.92f), Pick(m.neon), false);
-                if (zone == "neon")
-                {
-                    Cube("NeonFin", b, new Vector3(fx + front * 0.9f, h * 0.55f, w * 0.3f), new Vector3(0.25f, h * 0.6f, 0.25f), n, false);
-                    Cube("BladeSign", b, new Vector3(fx + front * 1.4f, h * 0.6f, -w * 0.3f), new Vector3(2.2f, Mathf.Min(7f, h * 0.4f), 0.3f), Pick(m.neon), false);
-                }
-            }
-            if (zone != "downtown" || !tower)
-                Cube("Awning", b, new Vector3(front * (dp / 2 + 1.2f), 3.2f, 0), new Vector3(2.4f, 0.2f, w * 0.8f), m.white, false);
-        }
-
         static Mesh frondMesh;
         static Mesh Fronds()
         {
@@ -588,22 +571,9 @@ namespace NeonCoast.EditorTools
             var ctrl = car.AddComponent<CarController>();
 
             var body = new GameObject("Body").transform; body.SetParent(car.transform, false);
-            // Original 1980s wedge silhouette (directional match to the reference coupe, not a copy).
-            var shell = new[] { new Vector2(-2.2f, 0.32f), new Vector2(-2.25f, 0.78f), new Vector2(-1.0f, 1.18f), new Vector2(0.15f, 1.2f),
-                                new Vector2(0.85f, 0.9f), new Vector2(2.15f, 0.66f), new Vector2(2.25f, 0.42f), new Vector2(2.1f, 0.3f) };
-            var cabin = new[] { new Vector2(-1.02f, 0.95f), new Vector2(-0.98f, 1.215f), new Vector2(0.17f, 1.225f), new Vector2(0.88f, 0.905f),
-                                new Vector2(0.6f, 0.88f), new Vector2(-0.9f, 0.9f) };
-            MeshObject("Shell", Extrude("CarShell", shell, 0.9f), m.paint, body);
-            MeshObject("Glass", Extrude("CarGlass", cabin, 0.93f), m.glass, body);
-            Cube("BumperRear", body, new Vector3(0, 0.4f, -2.27f), new Vector3(1.86f, 0.18f, 0.12f), m.darkTrim, false);
-            Cube("BumperFront", body, new Vector3(0, 0.38f, 2.27f), new Vector3(1.86f, 0.16f, 0.12f), m.darkTrim, false);
-            Cube("Sill", body, new Vector3(0, 0.36f, 0), new Vector3(1.84f, 0.1f, 3.4f), m.darkTrim, false);
+            // Three original 1980s-inspired bodies, one per handling preset (step 6 art pass).
             var brakes = new List<Renderer>();
-            foreach (int sx in new[] { -1, 1 })
-            {
-                brakes.Add(Cube("TailLight", body, new Vector3(sx * 0.55f, 0.64f, -2.25f), new Vector3(0.6f, 0.13f, 0.06f), m.brakeOff, false).GetComponent<Renderer>());
-                Cube("Headlight", body, new Vector3(sx * 0.62f, 0.55f, 2.24f), new Vector3(0.38f, 0.1f, 0.05f), m.head, false);
-            }
+            var variants = BuildCarBodies(m, body, brakes);
 
             var wheels = new List<Transform>(); var pivots = new List<Transform>();
             foreach (var w in new[] { new Vector3(-0.82f, 0.33f, 1.35f), new Vector3(0.82f, 0.33f, 1.35f), new Vector3(-0.82f, 0.33f, -1.35f), new Vector3(0.82f, 0.33f, -1.35f) })
@@ -645,7 +615,7 @@ namespace NeonCoast.EditorTools
 
             ctrl.body = body; ctrl.wheels = wheels.ToArray(); ctrl.frontWheelPivots = pivots.ToArray();
             ctrl.brakeLights = brakes.ToArray(); ctrl.brakeOn = m.brakeOn; ctrl.brakeOff = m.brakeOff;
-            ctrl.paintMaterial = m.paint; ctrl.headlights = lights.ToArray();
+            ctrl.paintMaterial = m.paint; ctrl.headlights = lights.ToArray(); ctrl.bodyVariants = variants;
 
             var camGo = new GameObject("Main Camera"); camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>(); cam.farClipPlane = 3000f; cam.fieldOfView = 60f;
@@ -713,8 +683,8 @@ namespace NeonCoast.EditorTools
 
             var mgr = new GameObject("Prototype managers");
             var world = mgr.AddComponent<WorldTime>();
-            world.sun = sun; world.skybox = m.skybox; world.roadMaterials = new[] { m.road };
-            world.neonMaterials = m.neon; var wins = new List<Material>(m.deco); wins.AddRange(m.tower); world.windowMaterials = wins.ToArray();
+            world.sun = sun; world.skybox = m.skybox; world.roadMaterials = new[] { m.road, m.junction, m.slab, m.walk };
+            world.neonMaterials = m.neon; var wins = new List<Material>(m.deco); wins.AddRange(m.tower); wins.Add(m.storefront); world.windowMaterials = wins.ToArray();
             world.lampMaterial = m.lamp; world.volume = vol; world.rain = ps; world.probe = probe; world.follow = car.transform;
             world.lampPositions = lamps.ToArray();
             var q = mgr.AddComponent<QualityPresets>(); q.sun = sun; q.cam = rig.GetComponent<Camera>(); q.world = world;

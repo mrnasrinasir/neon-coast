@@ -56,15 +56,21 @@ namespace NeonCoast
         public string PhaseName => keys[targetPhase].name;
         public int ProbeMode { get; set; } = 1; // 0 sky only, 1 on change, 2 continuous (set by QualityPresets)
         public bool LampLightsEnabled { get; set; } = true;
+        /// How mirror-like fully wet roads get. Set per quality preset: Low only reflects the sky,
+        /// so it stays lower to avoid flat-looking chrome roads.
+        public float WetSmoothness { get; set; } = 0.86f;
 
         readonly List<Light> lampPool = new List<Light>();
         readonly Dictionary<Material, Color> baseEmission = new Dictionary<Material, Color>();
+        readonly Dictionary<Material, (Color col, float smooth)> roadBase = new Dictionary<Material, (Color, float)>();
         Bloom bloom;
         float lastPhase = -1f, lastWet = -1f, probeTimer, lampTimer;
 
         void Start()
         {
             foreach (var m in neonMaterials) Remember(m);
+            foreach (var m in roadMaterials)
+                if (m && !roadBase.ContainsKey(m)) roadBase[m] = (m.GetColor("_BaseColor"), m.GetFloat("_Smoothness"));
             foreach (var m in windowMaterials) Remember(m);
             Remember(lampMaterial);
             if (volume && volume.profile) volume.profile.TryGet(out bloom);
@@ -84,6 +90,12 @@ namespace NeonCoast
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             Apply(true);
+        }
+
+        void OnDestroy()
+        {
+            // materials are shared assets: put them back so Play mode doesn't leave the roads wet
+            foreach (var kv in roadBase) { kv.Key.SetColor("_BaseColor", kv.Value.col); kv.Key.SetFloat("_Smoothness", kv.Value.smooth); }
         }
 
         void Remember(Material m)
@@ -146,8 +158,13 @@ namespace NeonCoast
             RenderSettings.fogColor = Color.Lerp(k.fog, k.fog * 0.6f + grey * 0.4f, w);
             RenderSettings.fogDensity = 0.0016f + w * 0.0025f;
 
+            // wet surfaces: darker (water fills the texture) and much smoother (reflections)
             foreach (var m in roadMaterials)
-                if (m) m.SetFloat("_Smoothness", Mathf.Lerp(0.12f, 0.88f, w));
+            {
+                if (!m || !roadBase.TryGetValue(m, out var rb)) continue;
+                m.SetFloat("_Smoothness", Mathf.Lerp(rb.smooth, WetSmoothness, w));
+                m.SetColor("_BaseColor", Color.Lerp(rb.col, new Color(rb.col.r * 0.62f, rb.col.g * 0.62f, rb.col.b * 0.62f, rb.col.a), w));
+            }
             foreach (var m in neonMaterials) SetEmission(m, k.neon);
             foreach (var m in windowMaterials) SetEmission(m, k.windows);
             SetEmission(lampMaterial, Mathf.Max(0.05f, k.lamps * 3f));

@@ -75,6 +75,7 @@ namespace NeonCoast
         public Transform[] wheels;              // order: front left, front right, rear left, rear right
         public Renderer[] brakeLights;
         public Material brakeOn, brakeOff, paintMaterial;
+        public GameObject[] bodyVariants;          // one body per preset (step 6); empty in older scenes
         public Light[] headlights;
 
         // Read by the HUD and camera.
@@ -188,6 +189,9 @@ namespace NeonCoast
             rb.inertiaTensor = new Vector3(c.mass * 1.4f, c.mass * 1.6f, c.mass * 0.45f); // pitch (x), yaw (y), roll (z), kg m^2
             rb.inertiaTensorRotation = Quaternion.identity;
             if (paintMaterial) paintMaterial.SetColor("_BaseColor", c.paint);
+            if (bodyVariants != null)
+                for (int k = 0; k < bodyVariants.Length; k++)
+                    if (bodyVariants[k]) bodyVariants[k].SetActive(k == carIndex);
             Gear = 1; reverse = false;
         }
 
