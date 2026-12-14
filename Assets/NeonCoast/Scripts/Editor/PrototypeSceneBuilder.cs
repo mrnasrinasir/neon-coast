@@ -309,7 +309,7 @@ namespace NeonCoast.EditorTools
         // ---------- world ----------
         static void BuildGroundAndRoad(Mats m)
         {
-            Cube("Ground", staticRoot, new Vector3(1600 - 12, -0.5f, 0), new Vector3(3200, 1, 6000), m.ground, false);
+            Cube("Ground", staticRoot, new Vector3(1600 - 12, -0.5f, 0), new Vector3(3200, 1, 6000), m.ground, true);
             MeshObject("Road", Ribbon("Road", -RoadW / 2, RoadW / 2, 0.03f), m.road, staticRoot);
             MeshObject("SidewalkLeft", Ribbon("SidewalkL", -RoadW / 2 - Walk, -RoadW / 2, 0.12f), m.walk, staticRoot);
             MeshObject("SidewalkRight", Ribbon("SidewalkR", RoadW / 2, RoadW / 2 + Walk, 0.12f), m.walk, staticRoot);
@@ -317,7 +317,7 @@ namespace NeonCoast.EditorTools
 
         static void BuildBeach(Mats m)
         {
-            Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6000), m.sand, false);
+            Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6000), m.sand, true);
             Cube("Ocean", staticRoot, new Vector3(-3060, -0.7f, 0), new Vector3(6000, 1, 8000), m.ocean, false);
             Cube("SeaWall", staticRoot, new Vector3(-58, 1, 0), new Vector3(2, 4, 6000), m.sand, true).GetComponent<Renderer>().enabled = false;
             Cube("NorthBound", staticRoot, new Vector3(1500, 2, 1400), new Vector3(3200, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;

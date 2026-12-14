@@ -84,13 +84,17 @@ namespace NeonCoast
             if (showReport) GUI.TextArea(new Rect(w - 432, 144, 420, 200), report);
 
             float kmh = Mathf.Abs(car.Speed) * 3.6f;
-            GUI.Label(new Rect(w - 260, h - 110, 240, 50), $"{kmh:0} km/h", big);
-            GUI.Label(new Rect(w - 260, h - 58, 240, 24), $"{kmh * 0.621f:0} mph   {car.Current.name}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
+            string gear = car.Gear < 0 ? "R" : car.Gear.ToString();
+            string aids = (car.TractionActive ? "  TCS" : "") + (car.StabilityActive ? "  ESC" : "");
+            var speedPos = TouchControls.Active ? new Rect(w * 0.5f - 120, h - 150, 240, 50) : new Rect(w - 260, h - 110, 240, 50);
+            GUI.Label(speedPos, $"{kmh:0} km/h", big);
+            GUI.Label(new Rect(speedPos.x, speedPos.y + 52, 240, 40), $"{kmh * 0.621f:0} mph   Gear {gear}   {car.Rpm:0} rpm{aids}\n{car.Current.name}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
 
             string state = $"Camera {rig?.ModeName}   Time {world?.PhaseName}   {(world && world.wet ? "Rain" : "Dry")}   Assists {(car.assists ? "On" : "Off")}";
-            string help = "W/S or triggers: drive, brake, reverse   A/D or stick: steer   Space or A: handbrake\n" +
-                          "C/Y camera   T/LB time   R/RB rain   G/X assists   Q/Select quality   1-3 car   Enter reset   F1 hide";
-            GUI.Box(new Rect(12, h - 92, 640, 80), state + "\n" + help, box);
+            string help = "W/S or triggers: drive, brake (hold to reverse)   A/D or stick: steer   Space or A: handbrake\n" +
+                          "C/Y camera   T/LB time   R/RB rain   G/X assists   Q/Select quality   1-3/Tab car   Enter reset   F1 hide";
+            if (TouchControls.Active) GUI.Box(new Rect(w * 0.5f - 230, h - 40, 460, 30), state, box);
+            else GUI.Box(new Rect(12, h - 92, 640, 80), state + "\n" + help, box);
         }
 
         string BuildReport()

@@ -28,6 +28,13 @@ namespace NeonCoast
                 if (k.dKey.isPressed || k.rightArrowKey.isPressed) c.steer += 1f;
                 c.handbrake = k.spaceKey.isPressed;
             }
+            if (TouchControls.Active)
+            {
+                if (TouchControls.Steer != 0f) c.steer = TouchControls.Steer;
+                c.throttle = Mathf.Max(c.throttle, TouchControls.Throttle);
+                c.brake = Mathf.Max(c.brake, TouchControls.Brake);
+                c.handbrake |= TouchControls.Handbrake;
+            }
             var g = Gamepad.current;
             if (g != null)
             {
@@ -46,6 +53,7 @@ namespace NeonCoast
         {
             var k = Keyboard.current;
             if (k != null && k[key].wasPressedThisFrame) return true;
+            if (TouchControls.WasTapped(key)) return true;
             var g = Gamepad.current;
             return g != null && pad != null && pad(g).wasPressedThisFrame;
         }

@@ -16,6 +16,12 @@ Single-player, open-world driving game for desktop web browsers, set in an origi
 
 Menu: **Neon Coast > Web Build > WebGL 2 - Build and Run** (or WebGPU). Output goes to `Builds/` (not committed).
 
+## Controls
+
+Keyboard: W/S drive and brake (hold S when stopped to reverse), A/D steer, Space handbrake, C camera, T time of day, R rain, G assists, Q quality, 1-3 or Tab car, Enter reset, F1 hide HUD.
+Controller: triggers, left stick, A handbrake, Y camera, LB time, RB rain, X assists, D-pad right car, Start reset.
+Touch (phones and tablets): on-screen steer, gas, brake and handbrake buttons appear after the first touch, with the toggles along the top.
+
 ## Automatic web build
 
 Every push to `main` builds the WebGL 2 version with [GameCI](https://game.ci) and publishes it to GitHub Pages: https://mrnasrinasir.github.io/neon-coast/
@@ -46,4 +52,5 @@ Import models as glTF (`.glb`) through the [glTFast](https://github.com/Unity-Te
 | --- | --- |
 | 1. Browser prototype | Done; mechanics confirmed in Editor (14 Dec 2026) |
 | 2. Measure targets | Done for Chrome on RTX 3070 Ti desktop: 60 fps at 1080p on High, night, rain (vsync-limited). Laptops and WebGPU untested. |
+| 4. Driving model | In progress: physics vehicle (suspension, tyres, engine, gearbox), three car presets, assists, touch controls |
 | 3. Project foundation | Done 14 Dec 2026: repo, Git LFS, web build tools, automatic WebGL build to GitHub Pages (16.2 MB build). glTFast to be added via Package Manager. |
