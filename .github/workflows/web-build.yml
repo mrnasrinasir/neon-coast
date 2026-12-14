@@ -1,0 +1,83 @@
+# Builds the WebGL 2 version on every push to main and publishes it to GitHub Pages.
+# Needs repository secrets UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD (see README).
+# Until they are set, the build steps are skipped and nothing is deployed.
+name: Web build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: web-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+    outputs:
+      built: ${{ steps.done.outputs.built }}
+    steps:
+      - name: Explain missing secrets
+        if: env.HAS_LICENSE != 'true'
+        run: echo "::warning::UNITY_LICENSE secret not set; skipping the web build. See README > Automatic web build."
+
+      - name: Free disk space for the Unity image
+        if: env.HAS_LICENSE == 'true'
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+
+      - uses: actions/checkout@v4
+        if: env.HAS_LICENSE == 'true'
+        with:
+          lfs: true
+
+      - uses: actions/cache@v4
+        if: env.HAS_LICENSE == 'true'
+        with:
+          path: Library
+          key: Library-WebGL-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-WebGL-
+
+      - uses: game-ci/unity-builder@v4
+        if: env.HAS_LICENSE == 'true'
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: WebGL
+          buildMethod: NeonCoast.EditorTools.WebBuildTools.BuildForCI
+          buildsPath: build
+
+      - uses: actions/upload-pages-artifact@v3
+        if: env.HAS_LICENSE == 'true'
+        with:
+          path: build/WebGL/WebGL
+
+      - id: done
+        if: env.HAS_LICENSE == 'true'
+        run: echo "built=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

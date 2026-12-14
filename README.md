@@ -16,6 +16,24 @@ Single-player, open-world driving game for desktop web browsers, set in an origi
 
 Menu: **Neon Coast > Web Build > WebGL 2 - Build and Run** (or WebGPU). Output goes to `Builds/` (not committed).
 
+## Automatic web build
+
+Every push to `main` builds the WebGL 2 version with [GameCI](https://game.ci) and publishes it to GitHub Pages: https://mrnasrinasir.github.io/neon-coast/
+
+One-time setup (repo Settings > Secrets and variables > Actions > New repository secret):
+
+| Secret | Value |
+| --- | --- |
+| `UNITY_LICENSE` | Full text of `C:\ProgramData\Unity\Unity_lic.ulf` (Windows; created when Unity Hub activates your Personal licence) |
+| `UNITY_EMAIL` | Your Unity account email |
+| `UNITY_PASSWORD` | Your Unity account password |
+
+Until the secrets exist, the workflow skips the build. GitHub Pages must use **GitHub Actions** as its source (Settings > Pages).
+
+## 3D models
+
+Import models as glTF (`.glb`) through the [glTFast](https://github.com/Unity-Technologies/com.unity.cloud.gltfast) package (Package Manager > + > Add package by name > `com.unity.cloud.gltfast`). Large binaries are stored with Git LFS (see `.gitattributes`).
+
 ## Layout
 
 - `Assets/NeonCoast/Scripts/Runtime`: car handling, cameras, input, time of day and weather, quality presets, HUD.
@@ -28,4 +46,4 @@ Menu: **Neon Coast > Web Build > WebGL 2 - Build and Run** (or WebGPU). Output g
 | --- | --- |
 | 1. Browser prototype | Done; mechanics confirmed in Editor (14 Dec 2026) |
 | 2. Measure targets | Done for Chrome on RTX 3070 Ti desktop: 60 fps at 1080p on High, night, rain (vsync-limited). Laptops and WebGPU untested. |
-| 3. Project foundation | In progress |
+| 3. Project foundation | Repo, Git LFS, web build tools and CI workflow in place; glTF import and CI secrets pending |

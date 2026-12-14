@@ -26,6 +26,34 @@ namespace NeonCoast.EditorTools
             EditorUtility.RevealInFinder(Path.GetFullPath("Builds"));
         }
 
+        /// Entry point for the GitHub Actions web build (game-ci/unity-builder).
+        /// Builds WebGL 2 to the path passed as -customBuildPath and exits non-zero on failure.
+        public static void BuildForCI()
+        {
+            string path = "build/WebGL/WebGL";
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-customBuildPath") path = args[i + 1];
+            ApplyWebSettings(GraphicsDeviceType.OpenGLES3);
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { Scene }, locationPathName = path, target = BuildTarget.WebGL, options = BuildOptions.None,
+            });
+            var s = report.summary;
+            Debug.Log($"Neon Coast CI build: {s.result}, {s.totalSize / (1024f * 1024f):0.0} MB, {s.totalErrors} errors, output {path}");
+            EditorApplication.Exit(s.result == BuildResult.Succeeded ? 0 : 1);
+        }
+
+        static void ApplyWebSettings(GraphicsDeviceType api)
+        {
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { api });
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            PlayerSettings.WebGL.decompressionFallback = true; // runs from any static host without server headers
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.productName = "Neon Coast prototype";
+        }
+
         static void Build(string label, GraphicsDeviceType api)
         {
             if (!File.Exists(Scene))
@@ -40,12 +68,7 @@ namespace NeonCoast.EditorTools
                 return;
             }
 
-            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
-            PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { api });
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
-            PlayerSettings.WebGL.decompressionFallback = true; // runs from any static host without server headers
-            PlayerSettings.WebGL.dataCaching = true;
-            PlayerSettings.productName = "Neon Coast prototype";
+            ApplyWebSettings(api);
 
             var options = new BuildPlayerOptions
             {
