@@ -4,6 +4,7 @@ CC0 (public domain) assets, downloaded by Nasri on 14 Dec 2026 and adapted for N
   above the horizon, lower half replaced by haze, rotated so the sun sits over the ocean.
 - Plaster_*: ambientCG Concrete034 (1K JPG).
 - Aggregate_*: ambientCG Concrete049 (1K JPG).
+- Asphalt_*: ambientCG Road012A (1K JPG).
 - Sand_*: ambientCG Ground054 (1K JPG).
 
 *_Detail.jpg are greyscale detail maps (mid-grey = no change) derived from the colour maps.

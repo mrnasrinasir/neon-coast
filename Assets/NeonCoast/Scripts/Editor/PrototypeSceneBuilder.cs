@@ -275,9 +275,11 @@ namespace NeonCoast.EditorTools
                 var sandC = Cc0("Sand_Color", TexKind.Color);
                 var sandN = Cc0("Sand_Normal", TexKind.Normal);
 
-                // roads keep their painted markings; the aggregate adds grain and bumps (about 4 m tiles)
-                Detail(road, aggD, aggN, new Vector2(4f, 4f), 0.8f);
-                Detail(junction, aggD, aggN, new Vector2(3f, 3f), 0.8f);
+                // roads keep their painted markings; real asphalt adds grain and bumps (about 4 m tiles)
+                var asD = Cc0("Asphalt_Detail", TexKind.Detail) ?? aggD;
+                var asN = Cc0("Asphalt_Normal", TexKind.Normal) ?? aggN;
+                Detail(road, asD, asN, new Vector2(4f, 4f), 1f);
+                Detail(junction, asD, asN, new Vector2(3f, 3f), 1f);
                 // pavements: world-scaled UVs in metres, so 0.33 = a tile every 3 m
                 Surface(slab, aggC, aggN, new Vector2(0.33f, 0.33f), new Color(1.15f, 1.1f, 1.05f), 0.7f);
                 Surface(walk, aggC, aggN, new Vector2(1.3f, 5.3f), Hex("#ffd9cf"), 0.7f);
