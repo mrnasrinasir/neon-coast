@@ -1,0 +1,63 @@
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace NeonCoast.EditorTools
+{
+    /// Step 2 helper: one-click Web builds of the prototype with a chosen graphics API.
+    /// Builds go to <project>/Builds/Web-WebGL2 or Builds/Web-WebGPU and open in your
+    /// default browser through Unity's local server.
+    public static class WebBuildTools
+    {
+        const string Scene = "Assets/NeonCoast/Scenes/Prototype.unity";
+
+        [MenuItem("Neon Coast/Web Build/WebGL 2 - Build and Run")]
+        static void BuildWebGL2() => Build("WebGL2", GraphicsDeviceType.OpenGLES3);
+
+        [MenuItem("Neon Coast/Web Build/WebGPU - Build and Run")]
+        static void BuildWebGPU() => Build("WebGPU", GraphicsDeviceType.WebGPU);
+
+        [MenuItem("Neon Coast/Web Build/Open Builds Folder")]
+        static void OpenFolder()
+        {
+            Directory.CreateDirectory("Builds");
+            EditorUtility.RevealInFinder(Path.GetFullPath("Builds"));
+        }
+
+        static void Build(string label, GraphicsDeviceType api)
+        {
+            if (!File.Exists(Scene))
+            {
+                EditorUtility.DisplayDialog("Neon Coast", "Run Neon Coast > Build Prototype Scene first.", "OK");
+                return;
+            }
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL &&
+                !EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL))
+            {
+                EditorUtility.DisplayDialog("Neon Coast", "Could not switch to the Web platform. Check that Web Build Support is installed for this Unity version (Unity Hub > Installs > gear icon > Add modules).", "OK");
+                return;
+            }
+
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { api });
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            PlayerSettings.WebGL.decompressionFallback = true; // runs from any static host without server headers
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.productName = "Neon Coast prototype";
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { Scene },
+                locationPathName = Path.Combine("Builds", "Web-" + label),
+                target = BuildTarget.WebGL,
+                options = BuildOptions.AutoRunPlayer,
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            var s = report.summary;
+            string msg = $"Neon Coast {label} build: {s.result}, {s.totalSize / (1024f * 1024f):0.0} MB, {s.totalTime.TotalMinutes:0.0} min, {s.totalErrors} errors. Output: {s.outputPath}";
+            if (s.result == BuildResult.Succeeded) Debug.Log(msg); else Debug.LogError(msg);
+        }
+    }
+}
