@@ -34,6 +34,11 @@ namespace NeonCoast.EditorTools
             var args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
                 if (args[i] == "-customBuildPath") path = args[i + 1];
+            if (System.Array.IndexOf(args, "-regenerateScene") >= 0)
+            {
+                Debug.Log("Neon Coast CI: regenerating the prototype scene from the builder scripts");
+                PrototypeSceneBuilder.Build();
+            }
             ApplyWebSettings(GraphicsDeviceType.OpenGLES3);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

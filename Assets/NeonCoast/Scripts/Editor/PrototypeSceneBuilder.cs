@@ -12,7 +12,7 @@ namespace NeonCoast.EditorTools
     /// Generates the step 1 test scene (an oceanfront / neon / downtown loop), its materials,
     /// textures and meshes, saves it to Assets/NeonCoast/Scenes/Prototype.unity and adds it
     /// to the build list. Everything is original procedural geometry; re-run any time.
-    public static class PrototypeSceneBuilder
+    public static partial class PrototypeSceneBuilder
     {
         const string Root = "Assets/NeonCoast";
         const string Gen = Root + "/Generated";
@@ -55,9 +55,11 @@ namespace NeonCoast.EditorTools
             BuildGroundAndRoad(mats);
             BuildBeach(mats);
             BuildLandmarks(mats);
+            BuildGrid(mats);
             BuildBuildings(mats);
             BuildPalms(mats);
             BuildStreetLights(mats);
+            Chunkify();
             var car = BuildCar(mats, out var rig);
             BuildLightingAndManagers(mats, car, rig);
 
@@ -128,7 +130,7 @@ namespace NeonCoast.EditorTools
         // ---------- materials & textures ----------
         class Mats
         {
-            public Material road, walk, ground, sand, ocean, trunk, frond, pole, lamp, white, glass, tyre, rim, darkTrim, paint, brakeOn, brakeOff, head, interior, pier, wheelFrame;
+            public Material junction, slab, road, walk, ground, sand, ocean, trunk, frond, pole, lamp, white, glass, tyre, rim, darkTrim, paint, brakeOn, brakeOff, head, interior, pier, wheelFrame;
             public Material[] deco, tower, neon;
             public Material skybox;
 
@@ -141,6 +143,9 @@ namespace NeonCoast.EditorTools
                 var winBE = Tex("WindowsTowerLit", 128, 512, (x, y) => WindowPixel(x, y, 6, 30, true), true);
 
                 road = Lit("Road", Color.white, 0.12f, 0f); road.SetTexture("_BaseMap", roadTex);
+                var junctionTex = Tex("Junction", 128, 128, JunctionPixel);
+                junction = Lit("Junction", Color.white, 0.12f, 0f); junction.SetTexture("_BaseMap", junctionTex);
+                slab = Lit("Pavement", Hex("#cfc3b6"), 0.15f, 0f);
                 walk = Lit("Sidewalk", Hex("#d9aaa0"), 0.2f, 0f);
                 ground = Lit("Ground", Hex("#8f9483"), 0.1f, 0f);
                 sand = Lit("Sand", Hex("#ead2a8"), 0.05f, 0f);
@@ -226,6 +231,16 @@ namespace NeonCoast.EditorTools
                 imp.wrapMode = TextureWrapMode.Repeat; imp.anisoLevel = 8; imp.sRGBTexture = srgb; imp.mipmapEnabled = true;
                 imp.SaveAndReimport();
                 return AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+            }
+
+            static Color32 JunctionPixel(int x, int y)
+            {
+                int n = (int)(Mathf.PerlinNoise(x * 0.9f, y * 0.9f) * 18);
+                var c = new Color32((byte)(52 + n), (byte)(52 + n), (byte)(58 + n), 255);
+                bool edgeX = x < 14 || x > 113, edgeY = y < 14 || y > 113;
+                if (edgeX && !edgeY && (y / 6) % 2 == 0) return new Color32(225, 225, 220, 255); // zebra crossings
+                if (edgeY && !edgeX && (x / 6) % 2 == 0) return new Color32(225, 225, 220, 255);
+                return c;
             }
 
             static Color32 RoadPixel(int x, int y)
@@ -347,8 +362,10 @@ namespace NeonCoast.EditorTools
 
         static string Zone(Vector3 p)
         {
-            if (p.x < 60f && Mathf.Abs(p.z) < 650f) return "ocean";
-            if (p.z > 300f) return "neon";
+            // Oceanfront: the western strip by the beach. Neon district: the north.
+            // Downtown: the south-east. Must match PerfHud.District().
+            if (p.x < 120f && p.z < 650f) return "ocean";
+            if (p.z > 250f) return "neon";
             return "downtown";
         }
 
@@ -369,6 +386,7 @@ namespace NeonCoast.EditorTools
                     Vector3 c = s.p + s.n * side * off;
                     next = s.d + w + R(2, 8);
                     if (c.x < -10f) continue; // ocean side of the oceanfront boulevard stays open
+                    if (InsideLoop(c)) continue; // inside the loop is filled by the street grid (BuildGrid)
                     float rad = 0.5f * Mathf.Sqrt(w * w + dp * dp);
                     if (DistToRoad(c) < RoadW / 2 + Walk + rad * 0.6f || !Free(c, rad * 0.5f)) continue;
                     occupied.Add((c, rad * 0.5f));
@@ -377,17 +395,7 @@ namespace NeonCoast.EditorTools
                     MakeBuilding(parent, m, c, yaw, w, dp, h, zone, -side);
                 }
             }
-            // fill the inside of the loop
-            for (int k = 0; k < 220; k++)
-            {
-                var c = new Vector3(R(70, 530), 0, R(-760, 760));
-                string zone = c.z > 300 ? "neon" : c.x < 200 ? "ocean" : "downtown";
-                float w = R(18, 30), dp = R(16, 28), h = zone == "downtown" ? R(35, 120) : R(10, 26);
-                float rad = 0.5f * Mathf.Sqrt(w * w + dp * dp);
-                if (DistToRoad(c) < RoadW / 2 + Walk + rad + 3 || !Free(c, rad + 6)) continue;
-                occupied.Add((c, rad + 6));
-                MakeBuilding(parent, m, c, 0, w, dp, h, zone, 1);
-            }
+        }
         }
 
         static void MakeBuilding(Transform parent, Mats m, Vector3 c, float yaw, float w, float dp, float h, string zone, int front)
@@ -457,13 +465,13 @@ namespace NeonCoast.EditorTools
         {
             var parent = new GameObject("Palms").transform; parent.SetParent(staticRoot, false);
             for (float z = -640; z <= 640; z += 22f) Palm(parent, m, new Vector3(-15f + R(-1, 1), 0, z + R(-3, 3)));
-            for (float z = -620; z <= 620; z += 30f) Palm(parent, m, new Vector3(RoadW / 2 + 2f, 0, z));
+            for (float z = -620; z <= 620; z += 30f) { var pp = new Vector3(RoadW / 2 + 2f, 0, z); if (!NearGridStreet(pp)) Palm(parent, m, pp); }
             for (int i = 0; i < Samples; i += 9)
             {
                 var s = road[i];
                 if (Zone(s.p) == "ocean") continue;
                 var p = s.p + s.n * (rng.NextDouble() < 0.5 ? -1 : 1) * (RoadW / 2 + 2f);
-                if (Free(p, 1f)) Palm(parent, m, p);
+                if (Free(p, 1f) && !NearGridStreet(p)) Palm(parent, m, p);
             }
         }
 
@@ -476,6 +484,7 @@ namespace NeonCoast.EditorTools
                 var s = road[k];
                 int side = i % 2 == 0 ? 1 : -1;
                 var basePos = s.p + s.n * side * (RoadW / 2 + 1.2f);
+                if (NearGridStreet(basePos)) continue; // keep street entrances clear
                 var t = new GameObject("Street light").transform; t.SetParent(parent, false);
                 t.localPosition = basePos;
                 t.localRotation = Quaternion.LookRotation(-s.n * side);
@@ -533,8 +542,8 @@ namespace NeonCoast.EditorTools
 
             // Multi-storey car park, downtown side (reference: downtown and coastal connection).
             var park = new GameObject("Landmark: car park").transform; park.SetParent(staticRoot, false);
-            var c = new Vector3(470, 0, -250);
-            if (Free(c, 40))
+            var c = CarParkCentre; // its grid block is kept free of buildings
+            if (true)
             {
                 occupied.Add((c, 40));
                 park.localPosition = c;
@@ -711,6 +720,8 @@ namespace NeonCoast.EditorTools
             world.lampPositions = lamps.ToArray();
             var q = mgr.AddComponent<QualityPresets>(); q.sun = sun; q.cam = rig.GetComponent<Camera>(); q.world = world;
             var hud = mgr.AddComponent<PerfHud>(); hud.car = car; hud.rig = rig; hud.world = world; hud.quality = q;
+            var streamer = mgr.AddComponent<ChunkStreamer>();
+            streamer.chunks = chunkRoots.ToArray(); streamer.target = rig.transform; q.streamer = streamer;
         }
     }
 }

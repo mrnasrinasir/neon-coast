@@ -64,6 +64,8 @@ jobs:
           customImage: unityci/editor:ubuntu-6000.7.0f1-webgl-4
           buildMethod: NeonCoast.EditorTools.WebBuildTools.BuildForCI
           buildsPath: build
+          # The scene is generated from code (Neon Coast > Build Prototype Scene); rebuild it so builder changes ship.
+          customParameters: -regenerateScene
 
       - uses: actions/upload-pages-artifact@v3
         if: env.HAS_LICENSE == 'true'

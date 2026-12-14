@@ -15,6 +15,7 @@ namespace NeonCoast
         public Light sun;
         public Camera cam;
         public WorldTime world;
+        public ChunkStreamer streamer;
 
         UniversalRenderPipelineAsset urp;
         float origScale, origShadowDist;
@@ -49,6 +50,7 @@ namespace NeonCoast
                 data.renderPostProcessing = level > 0;
                 data.antialiasing = level == 1 ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
             }
+            if (streamer) streamer.radius = level == 0 ? 450f : level == 1 ? 700f : 1000f;
             if (world)
             {
                 world.ProbeMode = level; // 0 sky only, 1 refresh on change, 2 refresh continuously near the car

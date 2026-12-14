@@ -49,8 +49,9 @@ namespace NeonCoast
         string District()
         {
             var p = car.transform.position;
-            if (p.x < 60f && Mathf.Abs(p.z) < 650f) return "Oceanfront";
-            if (p.z > 300f) return "Neon district";
+            // Must match PrototypeSceneBuilder.Zone().
+            if (p.x < 120f && p.z < 650f) return "Oceanfront";
+            if (p.z > 250f) return "Neon district";
             return "Downtown";
         }
 
@@ -74,7 +75,7 @@ namespace NeonCoast
             GUI.Box(new Rect(12, 12, 300, 64), $"NEON COAST  prototype\n{District()}", box);
 
             string perf = $"{fps:0} fps   1% low {lowFps:0}\n{avgMs:0.0} ms avg   worst {worstMs:0.0} ms\n" +
-                          $"Preset {quality?.Name}   {Screen.width}x{Screen.height}\n{SystemInfo.graphicsDeviceType}";
+                          $"Preset {quality?.Name}   {Screen.width}x{Screen.height}\n{SystemInfo.graphicsDeviceType}   chunks {(quality && quality.streamer ? quality.streamer.ActiveCount : 0)}";
             GUI.Box(new Rect(w - 292, 12, 280, 92), perf, box);
             if (GUI.Button(new Rect(w - 292, 110, 280, 28), showReport ? "Hide report" : "Report for test log"))
             {
