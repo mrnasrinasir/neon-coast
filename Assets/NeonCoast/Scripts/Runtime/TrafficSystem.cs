@@ -7,7 +7,7 @@ namespace NeonCoast
     /// Cars drive in two lanes each way (right-hand traffic), keep their distance, brake for the
     /// player, and are recycled out of sight around the player. Pedestrians walk both pavements.
     /// Everything moves kinematically along the baked road centre line: cheap enough for phones.
-    public class TrafficSystem : MonoBehaviour
+    public partial class TrafficSystem : MonoBehaviour
     {
         [Header("Baked by the scene builder")]
         public Vector3[] path;                  // closed loop road centre line, roughly even spacing
@@ -31,7 +31,9 @@ namespace NeonCoast
             public Transform t;
             public float s, speed, cruise, offset, phase;
             public int dir;     // +1 along the path order, -1 against it
-            public bool car;
+            public bool car, grid;
+            public int axis, line, decided = -1, turnDir;   // grid streets only
+            public float turnAt;
         }
 
         readonly List<Agent> cars = new List<Agent>(), peds = new List<Agent>();
@@ -54,6 +56,7 @@ namespace NeonCoast
             for (int i = 0; i < maxPeds; i++) peds.Add(MakePed(i));
             foreach (var a in cars) Respawn(a, true);
             foreach (var a in peds) Respawn(a, true);
+            StartGrid();
             SetDensity(activeCars, activePeds);
         }
 
@@ -63,6 +66,7 @@ namespace NeonCoast
             activeCars = Mathf.Clamp(carsOn, 0, maxCars); activePeds = Mathf.Clamp(pedsOn, 0, maxPeds);
             for (int i = 0; i < cars.Count; i++) cars[i].t.gameObject.SetActive(i < activeCars);
             for (int i = 0; i < peds.Count; i++) peds[i].t.gameObject.SetActive(i < activePeds);
+            SetGridDensity(Mathf.RoundToInt(carsOn * 0.7f), Mathf.RoundToInt(pedsOn * 0.6f));
         }
 
         // ---------- path helpers ----------
@@ -97,6 +101,7 @@ namespace NeonCoast
 
             for (int i = 0; i < activeCars; i++) UpdateCar(cars[i], dt, pp);
             for (int i = 0; i < activePeds; i++) UpdatePed(peds[i], dt, pp);
+            UpdateGrid(dt, pp);
         }
 
         float NearestNear(Vector3 p, float s0)

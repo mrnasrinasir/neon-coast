@@ -135,6 +135,41 @@ namespace NeonCoast.EditorTools
                 }
         }
 
+        /// Step 8: grid street extents for TrafficSystem, plus a signal post at every crossing.
+        static void BakeGridTraffic(Mats m, TrafficSystem traffic)
+        {
+            int nx = StreetX.Length, nz = StreetZ.Length;
+            traffic.gridX = (float[])StreetX.Clone(); traffic.gridXWidth = (float[])StreetXWidth.Clone();
+            traffic.gridXMin = new float[nx]; traffic.gridXMax = new float[nx];
+            for (int i = 0; i < nx; i++) { traffic.gridXMin[i] = LoopZAt(StreetX[i], false) + LoopClear; traffic.gridXMax[i] = LoopZAt(StreetX[i], true) - LoopClear; }
+            traffic.gridZ = (float[])StreetZ.Clone(); traffic.gridZWidth = (float[])StreetZWidth.Clone();
+            traffic.gridZMin = new float[nz]; traffic.gridZMax = new float[nz];
+            for (int j = 0; j < nz; j++) { traffic.gridZMin[j] = LoopClear; traffic.gridZMax[j] = 600f - LoopClear; }
+            traffic.signalRed = m.sigRed; traffic.signalAmber = m.sigAmber; traffic.signalGreen = m.sigGreen;
+
+            var root = new GameObject("Traffic signals").transform; root.SetParent(gridRoot ? gridRoot : staticRoot, false);
+            var ns = new List<Renderer>(); var ew = new List<Renderer>();
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < nz; j++)
+                {
+                    float hx = StreetXWidth[i] * 0.5f, hz = StreetZWidth[j] * 0.5f;
+                    // two posts on opposite corners so each approach sees one across the crossing
+                    foreach (int c in new[] { 1, -1 })
+                    {
+                        var post = new GameObject("Signal").transform; post.SetParent(root, false);
+                        post.position = new Vector3(StreetX[i] + c * (hx + 0.8f), 0f, StreetZ[j] + c * (hz + 0.8f));
+                        Cube("Pole", post, new Vector3(0, 2.6f, 0), new Vector3(0.18f, 5.2f, 0.18f), m.pole, true);
+                        Cube("Head", post, new Vector3(0, 5.3f, 0), new Vector3(0.7f, 0.9f, 0.7f), m.darkTrim, false);
+                        foreach (int f in new[] { 1, -1 })
+                        {
+                            ns.Add(Cube("LampNS", post, new Vector3(0, 5.3f, f * 0.37f), new Vector3(0.4f, 0.4f, 0.06f), m.sigRed, false).GetComponent<Renderer>());
+                            ew.Add(Cube("LampEW", post, new Vector3(f * 0.37f, 5.3f, 0), new Vector3(0.06f, 0.4f, 0.4f), m.sigRed, false).GetComponent<Renderer>());
+                        }
+                    }
+                }
+            traffic.signalNS = ns.ToArray(); traffic.signalEW = ew.ToArray();
+        }
+
         static float TrimToLoop(float x0, float x1, float z, float step)
         {
             for (int guard = 0; guard < 80; guard++)

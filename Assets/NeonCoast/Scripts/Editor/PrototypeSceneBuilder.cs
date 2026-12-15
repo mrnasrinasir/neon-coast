@@ -136,6 +136,7 @@ namespace NeonCoast.EditorTools
             public Material[] wall;
             public Material[] trafficPaint, clothes;
             public Material skybox;
+            public Material sigRed, sigAmber, sigGreen;
 
             public Mats()
             {
@@ -165,6 +166,7 @@ namespace NeonCoast.EditorTools
                 paint = Lit("CarPaint", Hex("#0e8c94"), 0.82f, 0.55f);
                 brakeOff = Glow("TailLight", Hex("#ff1a1a") * 1.2f);   // unlit: tail lamps always read at night
                 brakeOn = Glow("TailLightBrake", Hex("#ff2a2a") * 6f);
+                sigRed = Glow("SignalRed", Hex("#ff2a1a") * 3f); sigAmber = Glow("SignalAmber", Hex("#ffb020") * 3f); sigGreen = Glow("SignalGreen", Hex("#2dff9a") * 3f);
                 head = Glow("Headlight", Hex("#fff2d6") * 1.5f);
                 interior = Lit("Interior", Hex("#202124"), 0.25f, 0f); interior.SetFloat("_Cull", 0f);
                 pier = Lit("Pier", Hex("#9b7b5c"), 0.15f, 0f);
@@ -766,7 +768,7 @@ namespace NeonCoast.EditorTools
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, profPath);
             // lo-fi evening-cruise grade: soft warm bloom, teal/violet shadows and peach highlights, grain, vignette
-            var bloom = profile.Add<Bloom>(true); bloom.threshold.Override(0.8f); bloom.intensity.Override(0.9f); bloom.scatter.Override(0.78f);
+            var bloom = profile.Add<Bloom>(true); bloom.threshold.Override(0.95f); bloom.intensity.Override(0.9f); bloom.scatter.Override(0.78f);
             bloom.tint.Override(new Color(1f, 0.86f, 0.9f));
             var tone = profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
             var vig = profile.Add<Vignette>(true); vig.intensity.Override(0.3f); vig.smoothness.Override(0.5f); vig.color.Override(new Color(0.12f, 0.03f, 0.16f));
@@ -828,6 +830,7 @@ namespace NeonCoast.EditorTools
             traffic.glass = m.glass; traffic.tyre = m.tyre; traffic.head = m.head; traffic.tail = m.brakeOff; traffic.trim = m.darkTrim;
             traffic.roadHalfWidth = RoadW / 2f; traffic.walkWidth = Walk;
             traffic.carTemplates = TrafficTemplates(m, mgr.transform); traffic.templatePaint = m.paint;
+            BakeGridTraffic(m, traffic);
             q.traffic = traffic;
         }
     }
