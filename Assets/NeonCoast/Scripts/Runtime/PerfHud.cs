@@ -100,7 +100,7 @@ namespace NeonCoast
 
             string state = $"Camera {rig?.ModeName}   Time {world?.PhaseName}   {(world && world.wet ? "Rain" : "Dry")}   Assists {(car.assists ? "On" : "Off")}";
             string help = "W/S or triggers: drive, brake (hold to reverse)   A/D or stick: steer   Space or A: handbrake\n" +
-                          "C/Y camera   T/LB time   R/RB rain   G/X assists   Q/Select quality   1-3/Tab car   Enter reset   F1 hide";
+                          "C/Y camera   M/D-pad up map   T/LB time   R/RB rain   G/X assists   Q/Select quality   1-3/Tab car   Enter reset   F1 hide";
             if (TouchControls.Active) GUI.Box(new Rect(w * 0.5f - 230, h - 40, 460, 30), state, box);
             else GUI.Box(new Rect(12, h - 92, 640, 80), state + "\n" + help, box);
         }

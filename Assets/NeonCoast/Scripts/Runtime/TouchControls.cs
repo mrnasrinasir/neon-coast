@@ -33,7 +33,7 @@ namespace NeonCoast
         public static bool WasTapped(Key key) => tappedFrame == Time.frameCount && tapped.Contains(key);
 
         struct Button { public string label; public Key key; public Rect rect; }
-        readonly List<Button> topRow = new List<Button>();
+        static readonly List<Button> topRow = new List<Button>();
         Rect left, right, gas, brake, hand;
         GUIStyle style, styleOn;
         CarController car;
@@ -82,6 +82,14 @@ namespace NeonCoast
             Handbrake = held[4];
         }
 
+        /// True when a GUI-space point is on one of the top-row buttons (used by the map).
+        public static bool OnTopRow(Vector2 p)
+        {
+            if (!Active) return false;
+            foreach (var b in topRow) if (b.rect.Contains(p)) return true;
+            return false;
+        }
+
         bool OnAnyButton(Vector2 p)
         {
             if (left.Contains(p) || right.Contains(p) || gas.Contains(p) || brake.Contains(p) || hand.Contains(p)) return true;
@@ -101,9 +109,9 @@ namespace NeonCoast
             hand = new Rect(w - pad * 2 - mid * 2, h - pad * 2 - mid * 1.6f, mid, mid * 0.6f);
 
             topRow.Clear();
-            string[] labels = { "Car", "Camera", "Time", "Rain", "Assists", "Quality", "Reset" };
-            Key[] keys = { Key.Tab, Key.C, Key.T, Key.R, Key.G, Key.Q, Key.Enter };
-            float bw = Mathf.Min(w * 0.12f, 140f), bh = Mathf.Max(44f, s * 0.08f), gap = 6f;
+            string[] labels = { "Car", "Camera", "Map", "Time", "Rain", "Assists", "Quality", "Reset" };
+            Key[] keys = { Key.Tab, Key.C, Key.M, Key.T, Key.R, Key.G, Key.Q, Key.Enter };
+            float bw = Mathf.Min(w * 0.11f, 140f), bh = Mathf.Max(44f, s * 0.08f), gap = 6f;
             float total = labels.Length * bw + (labels.Length - 1) * gap;
             float x0 = (w - total) * 0.5f, y0 = Mathf.Max(8f, h * 0.02f);
             for (int i = 0; i < labels.Length; i++)
