@@ -15,6 +15,8 @@ namespace NeonCoast
         public Material[] paints, clothes;
         public Material glass, tyre, head, tail, trim, skin;
         public float roadHalfWidth = 8f, walkWidth = 4f;
+        public GameObject[] carTemplates;       // modelled cars (inactive); primitives are used when empty
+        public Material templatePaint;          // the paint slot in the templates, swapped per car
 
         [Header("Density")]
         public int maxCars = 28, maxPeds = 44;
@@ -197,6 +199,23 @@ namespace NeonCoast
         // ---------- visuals (built at runtime from primitives) ----------
         Agent MakeCar(int i)
         {
+            if (carTemplates != null && carTemplates.Length > 0)
+            {
+                var tpl = carTemplates[rng.Next(carTemplates.Length)];
+                var go = Instantiate(tpl, transform);
+                go.name = "Traffic car " + i; go.SetActive(true);
+                var paintMat = paints != null && paints.Length > 0 ? paints[rng.Next(paints.Length)] : null;
+                if (paintMat)
+                    foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var mats = r.sharedMaterials;
+                        for (int k = 0; k < mats.Length; k++) if (mats[k] == templatePaint) mats[k] = paintMat;
+                        r.sharedMaterials = mats;
+                    }
+                var trb = go.AddComponent<Rigidbody>(); trb.isKinematic = true;
+                var tcol = go.AddComponent<BoxCollider>(); tcol.center = new Vector3(0, 0.75f, 0); tcol.size = new Vector3(1.8f, 1.1f, 4.4f);
+                return new Agent { t = go.transform, car = true };
+            }
             var root = new GameObject("Traffic car " + i).transform; root.SetParent(transform, false);
             bool van = rng.NextDouble() < 0.18;
             float len = van ? 4.8f : CarLength, h = van ? 1.9f : 1.35f;

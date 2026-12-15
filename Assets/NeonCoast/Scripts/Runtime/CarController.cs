@@ -74,6 +74,7 @@ namespace NeonCoast
         public Transform[] frontWheelPivots;
         public Transform[] wheels;              // order: front left, front right, rear left, rear right
         public Renderer[] brakeLights;
+        public Renderer[] reverseLightRenderers;   // modelled reverse lamps (step 6 models); generated next to the tail lights if empty
         public Material brakeOn, brakeOff, paintMaterial;
         public GameObject[] bodyVariants;          // one body per preset (step 6); empty in older scenes
         public Light[] headlights;
@@ -165,6 +166,12 @@ namespace NeonCoast
             reverseOn = new Material(reverseOff);
             reverseOn.EnableKeyword("_EMISSION");
             reverseOn.SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * 4f);
+            if (reverseLightRenderers != null && reverseLightRenderers.Length > 0)
+            {
+                reverseLights = reverseLightRenderers;
+                foreach (var r in reverseLights) if (r) r.sharedMaterial = reverseOff;
+                return;
+            }
             reverseLights = new Renderer[brakeLights.Length];
             for (int i = 0; i < brakeLights.Length; i++)
             {

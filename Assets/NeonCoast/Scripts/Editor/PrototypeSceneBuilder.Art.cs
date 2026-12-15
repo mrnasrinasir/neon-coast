@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace NeonCoast.EditorTools
 {
@@ -199,6 +201,35 @@ namespace NeonCoast.EditorTools
         /// Order matches CarController.carPresets: coupe, convertible, saloon.
         static GameObject[] BuildCarBodies(Mats m, Transform body, List<Renderer> brakes)
         {
+            return BuildCarBodies(m, body, brakes, null);
+        }
+
+        static GameObject[] BuildCarBodies(Mats m, Transform body, List<Renderer> brakes, List<Renderer> reverse)
+        {
+            // Blender-modelled bodies (Tools/Blender/make_cars.py) replace the primitive ones when present.
+            var models = new[] { "Coupe", "Convertible", "Saloon" };
+            var names = new[] { "Body - Sports coupe", "Body - Convertible GT", "Body - Performance saloon" };
+            bool all = true;
+            foreach (var n in models) all &= LoadModel(n) != null;
+            if (all && reverse != null)
+            {
+                var result = new List<GameObject>();
+                for (int i = 0; i < models.Length; i++)
+                {
+                    var v = Variant(body, names[i]);
+                    var inst = PlaceModel(LoadModel(models[i]), v, Vector3.forward, Vector3.up, "Marker_Front", 4.4f);
+                    RemapMaterials(inst, m, m.paint);
+                    foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r.name.StartsWith("TailLight")) brakes.Add(r);
+                        else if (r.name.StartsWith("ReverseLight")) reverse.Add(r);
+                    }
+                    Flatten(inst, "CarModel_" + models[i], t => t.name.StartsWith("TailLight") || t.name.StartsWith("ReverseLight"));
+                    result.Add(v.gameObject);
+                }
+                return result.ToArray();
+            }
+
             var list = new List<GameObject>();
 
             // 1. Teal wedge sports coupe: low nose, sharp wedge, fastback glass, side stripe.
@@ -252,6 +283,175 @@ namespace NeonCoast.EditorTools
                     Cube("WingStrut", v, new Vector3(sx * 0.6f, 1.0f, -2.05f), new Vector3(0.06f, 0.2f, 0.16f), m.darkTrim, false);
                 Lights(m, v, brakes, 2.31f, 0.74f, 0.6f, 0.68f);
                 list.Add(v.gameObject);
+            }
+            return list.ToArray();
+        }
+
+        // ---------- imported models ----------
+        const string ModelDir = Root + "/Models/Cars/";
+
+        static GameObject LoadModel(string name)
+        {
+            string p = ModelDir + name + ".fbx";
+            var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+            if (imp == null) return null;
+            if (!imp.isReadable || imp.importAnimation || imp.importCameras || imp.importLights)
+            {
+                imp.isReadable = true; imp.importAnimation = false; imp.importCameras = false; imp.importLights = false;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<GameObject>(p);
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t) { var r = FindDeep(c, name); if (r) return r; }
+            return null;
+        }
+
+        /// Instantiates a model under `parent` and turns it so its marker empties point along wantFwd / wantUp
+        /// (whatever axis conversion the FBX import applied). Rescales if the length is far from `length`.
+        static GameObject PlaceModel(GameObject asset, Transform parent, Vector3 wantFwd, Vector3 wantUp, string fwdMarker, float length)
+        {
+            var go = (GameObject)Object.Instantiate(asset);
+            go.name = asset.name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = Vector3.zero;
+            var f = FindDeep(go.transform, fwdMarker); var u = FindDeep(go.transform, "Marker_Up");
+            if (f && u)
+            {
+                Vector3 o = parent.InverseTransformPoint(go.transform.position);
+                Vector3 du = (parent.InverseTransformPoint(u.position) - o).normalized;
+                Vector3 df = Vector3.ProjectOnPlane(parent.InverseTransformPoint(f.position) - o, du).normalized;
+                var fix = Quaternion.LookRotation(wantFwd, wantUp) * Quaternion.Inverse(Quaternion.LookRotation(df, du));
+                go.transform.localRotation = fix * go.transform.localRotation;
+                Object.DestroyImmediate(f.gameObject); Object.DestroyImmediate(u.gameObject);
+            }
+            // size check against the expected length along wantFwd
+            var rs = go.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length > 0 && length > 0f)
+            {
+                float lo = float.MaxValue, hi = float.MinValue;
+                foreach (var r in rs)
+                {
+                    var b = r.bounds;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var c = b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                        float d = Vector3.Dot(parent.InverseTransformPoint(c), wantFwd);
+                        lo = Mathf.Min(lo, d); hi = Mathf.Max(hi, d);
+                    }
+                }
+                float len = hi - lo;
+                if (len > 0.01f && (len < length * 0.7f || len > length * 1.4f))
+                    go.transform.localScale *= length / len;
+            }
+            return go;
+        }
+
+        /// Swaps the imported materials for the game's own, by Blender material name.
+        static void RemapMaterials(GameObject go, Mats m, Material paint)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    string n = mats[i] ? mats[i].name : "";
+                    mats[i] = n.StartsWith("Paint") ? paint : n.StartsWith("Glass") ? m.glass : n.StartsWith("Chrome") ? m.rim
+                        : n.StartsWith("Rim") ? m.rim : n.StartsWith("Tyre") ? m.tyre : n.StartsWith("Head") ? m.head
+                        : n.StartsWith("Tail") ? m.brakeOff : n.StartsWith("Reverse") ? m.white : n.StartsWith("Interior") ? m.interior
+                        : m.darkTrim; // Trim, Grille and anything unknown
+                }
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = ShadowCastingMode.On;
+            }
+        }
+
+        /// Merges all renderers under `root` (except kept ones) into one mesh with a submesh per material,
+        /// so a car costs a handful of draw calls instead of dozens.
+        static void Flatten(GameObject root, string assetName, System.Func<Transform, bool> keep)
+        {
+            var groups = new Dictionary<Material, List<CombineInstance>>();
+            var order = new List<Material>();
+            var merged = new List<MeshRenderer>();
+            var toLocal = root.transform.worldToLocalMatrix;
+            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (keep(mr.transform)) continue;
+                var mf = mr.GetComponent<MeshFilter>();
+                if (!mf || !mf.sharedMesh) continue;
+                var mesh = mf.sharedMesh; var mats = mr.sharedMaterials;
+                for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                {
+                    var mat = mats[Mathf.Min(sm, mats.Length - 1)];
+                    if (!groups.TryGetValue(mat, out var list)) { list = new List<CombineInstance>(); groups[mat] = list; order.Add(mat); }
+                    list.Add(new CombineInstance { mesh = mesh, subMeshIndex = sm, transform = toLocal * mr.transform.localToWorldMatrix });
+                }
+                merged.Add(mr);
+            }
+            if (order.Count == 0) return;
+            var parts = new List<CombineInstance>();
+            foreach (var mat in order)
+            {
+                var part = new Mesh { indexFormat = IndexFormat.UInt32 };
+                part.CombineMeshes(groups[mat].ToArray(), true, true);
+                parts.Add(new CombineInstance { mesh = part, transform = Matrix4x4.identity });
+            }
+            var final = new Mesh { name = assetName, indexFormat = IndexFormat.UInt32 };
+            final.CombineMeshes(parts.ToArray(), false, false);
+            final.RecalculateBounds();
+            string p = $"{Gen}/Meshes/{assetName}.asset";
+            AssetDatabase.DeleteAsset(p);
+            AssetDatabase.CreateAsset(final, p);
+            foreach (var mr in merged)
+            {
+                var mf = mr.GetComponent<MeshFilter>();
+                Object.DestroyImmediate(mr); if (mf) Object.DestroyImmediate(mf);
+            }
+            var go = new GameObject("Merged");
+            go.transform.SetParent(root.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = final;
+            go.AddComponent<MeshRenderer>().sharedMaterials = order.ToArray();
+        }
+
+        /// A wheel visual for CarController: the visual's local Y is the axle (the controller spins it).
+        static Transform ModelWheel(Mats m, Transform pivot, int index)
+        {
+            var asset = LoadModel("Wheel");
+            if (asset == null) return null;
+            var visual = new GameObject("Wheel").transform; visual.SetParent(pivot, false);
+            visual.localRotation = Quaternion.Euler(0, 0, 90);
+            var inst = PlaceModel(asset, visual, Vector3.up, Vector3.forward, "Marker_Axle", 0.29f);
+            RemapMaterials(inst, m, m.paint);
+            Flatten(inst, "CarModel_Wheel" + index, t => false);
+            return visual;
+        }
+
+        /// Inactive, flattened body + wheels for each model, for the traffic system to copy at runtime.
+        static GameObject[] TrafficTemplates(Mats m, Transform parent)
+        {
+            var list = new List<GameObject>();
+            foreach (var n in new[] { "Coupe", "Convertible", "Saloon" })
+            {
+                var asset = LoadModel(n); var wheel = LoadModel("Wheel");
+                if (asset == null || wheel == null) return new GameObject[0];
+                var root = new GameObject("Traffic template " + n);
+                root.transform.SetParent(parent, false);
+                var inst = PlaceModel(asset, root.transform, Vector3.forward, Vector3.up, "Marker_Front", 4.4f);
+                RemapMaterials(inst, m, m.paint);
+                int k = 0;
+                foreach (var w in new[] { new Vector3(-0.82f, 0.33f, 1.35f), new Vector3(0.82f, 0.33f, 1.35f), new Vector3(-0.82f, 0.33f, -1.35f), new Vector3(0.82f, 0.33f, -1.35f) })
+                {
+                    var holder = new GameObject("Wheel" + k++).transform; holder.SetParent(root.transform, false);
+                    holder.localPosition = w; holder.localRotation = Quaternion.Euler(0, 0, 90);
+                    var wi = PlaceModel(wheel, holder, Vector3.up, Vector3.forward, "Marker_Axle", 0.29f);
+                    RemapMaterials(wi, m, m.paint);
+                }
+                Flatten(root, "TrafficModel_" + n, t => false);
+                root.SetActive(false);
+                list.Add(root);
             }
             return list.ToArray();
         }

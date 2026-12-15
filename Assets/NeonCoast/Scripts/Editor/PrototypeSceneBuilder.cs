@@ -666,13 +666,15 @@ namespace NeonCoast.EditorTools
 
             var body = new GameObject("Body").transform; body.SetParent(car.transform, false);
             // Three original 1980s-inspired bodies, one per handling preset (step 6 art pass).
-            var brakes = new List<Renderer>();
-            var variants = BuildCarBodies(m, body, brakes);
+            var brakes = new List<Renderer>(); var reverse = new List<Renderer>();
+            var variants = BuildCarBodies(m, body, brakes, reverse);
 
             var wheels = new List<Transform>(); var pivots = new List<Transform>();
             foreach (var w in new[] { new Vector3(-0.82f, 0.33f, 1.35f), new Vector3(0.82f, 0.33f, 1.35f), new Vector3(-0.82f, 0.33f, -1.35f), new Vector3(0.82f, 0.33f, -1.35f) })
             {
                 var pivot = new GameObject("WheelPivot").transform; pivot.SetParent(car.transform, false); pivot.localPosition = w;
+                var modelled = ModelWheel(m, pivot, wheels.Count);
+                if (modelled) { wheels.Add(modelled); if (w.z > 0) pivots.Add(pivot); continue; }
                 var tyre = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 Object.DestroyImmediate(tyre.GetComponent<Collider>());
                 tyre.name = "Wheel"; tyre.transform.SetParent(pivot, false);
@@ -709,7 +711,7 @@ namespace NeonCoast.EditorTools
 
             ctrl.body = body; ctrl.wheels = wheels.ToArray(); ctrl.frontWheelPivots = pivots.ToArray();
             ctrl.brakeLights = brakes.ToArray(); ctrl.brakeOn = m.brakeOn; ctrl.brakeOff = m.brakeOff;
-            ctrl.paintMaterial = m.paint; ctrl.headlights = lights.ToArray(); ctrl.bodyVariants = variants;
+            ctrl.paintMaterial = m.paint; ctrl.headlights = lights.ToArray(); ctrl.bodyVariants = variants; ctrl.reverseLightRenderers = reverse.ToArray();
 
             var camGo = new GameObject("Main Camera"); camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>(); cam.farClipPlane = 3000f; cam.fieldOfView = 60f;
@@ -794,6 +796,7 @@ namespace NeonCoast.EditorTools
             traffic.paints = m.trafficPaint; traffic.clothes = m.clothes; traffic.skin = m.skin;
             traffic.glass = m.glass; traffic.tyre = m.tyre; traffic.head = m.head; traffic.tail = m.brakeOff; traffic.trim = m.darkTrim;
             traffic.roadHalfWidth = RoadW / 2f; traffic.walkWidth = Walk;
+            traffic.carTemplates = TrafficTemplates(m, mgr.transform); traffic.templatePaint = m.paint;
             q.traffic = traffic;
         }
     }
