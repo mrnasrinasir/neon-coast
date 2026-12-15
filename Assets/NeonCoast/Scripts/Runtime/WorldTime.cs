@@ -23,15 +23,15 @@ namespace NeonCoast
             new TimeKey { name = "Day", skyTint = new Color(0.5f,0.55f,0.6f), ground = new Color(0.55f,0.5f,0.45f),
                 ambientSky = new Color(0.62f,0.75f,0.95f), ambientEquator = new Color(0.75f,0.75f,0.72f), ambientGround = new Color(0.45f,0.4f,0.33f),
                 fog = new Color(0.74f,0.84f,0.92f), sun = new Color(1f,0.95f,0.85f),
-                skyExposure = 1.3f, sunIntensity = 1.6f, sunElevation = 50f, sunAzimuth = 160f, neon = 0.6f, windows = 0f, lamps = 0f, bloom = 0.3f },
+                skyExposure = 1.3f, sunIntensity = 1.6f, sunElevation = 50f, sunAzimuth = 160f, neon = 0.6f, windows = 0f, lamps = 0f, bloom = 0.45f },
             new TimeKey { name = "Sunset", skyTint = new Color(0.55f,0.45f,0.6f), ground = new Color(0.6f,0.42f,0.38f),
                 ambientSky = new Color(0.55f,0.5f,0.75f), ambientEquator = new Color(0.95f,0.6f,0.45f), ambientGround = new Color(0.3f,0.22f,0.25f),
                 fog = new Color(0.9f,0.62f,0.5f), sun = new Color(1f,0.6f,0.32f),
-                skyExposure = 1.1f, sunIntensity = 1.3f, sunElevation = 4f, sunAzimuth = 120f, neon = 1.6f, windows = 0.5f, lamps = 0.5f, bloom = 0.6f },
+                skyExposure = 1.1f, sunIntensity = 1.3f, sunElevation = 4f, sunAzimuth = 120f, neon = 3f, windows = 0.5f, lamps = 0.5f, bloom = 0.95f },
             new TimeKey { name = "Night", skyTint = new Color(0.25f,0.2f,0.45f), ground = new Color(0.08f,0.06f,0.12f),
                 ambientSky = new Color(0.3f,0.3f,0.55f), ambientEquator = new Color(0.4f,0.26f,0.46f), ambientGround = new Color(0.12f,0.1f,0.16f),
                 fog = new Color(0.2f,0.13f,0.32f), sun = new Color(0.55f,0.62f,1f),
-                skyExposure = 0.3f, sunIntensity = 0.45f, sunElevation = 40f, sunAzimuth = 60f, neon = 4.5f, windows = 2f, lamps = 1.6f, bloom = 1.1f },
+                skyExposure = 0.3f, sunIntensity = 0.45f, sunElevation = 40f, sunAzimuth = 60f, neon = 6f, windows = 2f, lamps = 1.6f, bloom = 1.5f },
         };
 
         [Header("Scene references (set by the scene builder)")]
@@ -104,7 +104,7 @@ namespace NeonCoast
 
         void Remember(Material m)
         {
-            if (m && !baseEmission.ContainsKey(m)) baseEmission[m] = m.GetColor("_EmissionColor");
+            if (m && !baseEmission.ContainsKey(m)) baseEmission[m] = m.GetColor(GlowProp(m));
         }
 
         void Update()
@@ -198,9 +198,18 @@ namespace NeonCoast
             if (Mathf.Abs(w - lastWet) > 0.1f || force) lastWet = w;
         }
 
+        /// Unlit glow materials are driven through their base colour, lit ones through emission.
+        static string GlowProp(Material m) => m.shader && m.shader.name.EndsWith("Unlit") ? "_BaseColor" : "_EmissionColor";
+
         void SetEmission(Material m, float k)
         {
-            if (m && baseEmission.TryGetValue(m, out var c)) m.SetColor("_EmissionColor", c * k);
+            if (m && baseEmission.TryGetValue(m, out var c))
+            {
+                var v = c * k;
+                if (GlowProp(m) == "_BaseColor") v = Color.Lerp(c * 0.5f, v, 0.85f);   // unlit neon never goes fully dark
+                v.a = 1f;
+                m.SetColor(GlowProp(m), v);
+            }
         }
 
         void UpdateLamps(float k)

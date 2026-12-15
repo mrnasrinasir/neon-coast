@@ -186,7 +186,7 @@ namespace NeonCoast.EditorTools
                 }
                 string[] neonCols = { "#29f0ff", "#ff3fb4", "#ff6ad5", "#9b5bff", "#4dffb8" };
                 neon = new Material[neonCols.Length];
-                for (int i = 0; i < neonCols.Length; i++) { neon[i] = Lit("Neon" + i, Color.black, 0.5f, 0f, Hex(neonCols[i])); neon[i].SetFloat("_Cull", 0f); }
+                for (int i = 0; i < neonCols.Length; i++) neon[i] = Glow("Neon" + i, Hex(neonCols[i]));   // unlit: always glows, whatever the lighting
 
                 // art pass palette: teal, coral, sunset yellow and white trims (Notion art guidance)
                 string[] trimCols = { "#f4f1ea", "#2aa7a3", "#ff7a66", "#ffc56b" };
@@ -319,6 +319,17 @@ namespace NeonCoast.EditorTools
                     m.SetColor("_EmissionColor", emission.Value);
                     m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 }
+                m.enableInstancing = true;
+                Save(m, name);
+                return m;
+            }
+
+            /// Unlit glow material for neon tubes; WorldTime scales its _BaseColor by time of day.
+            static Material Glow(string name, Color c)
+            {
+                var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                m.SetColor("_BaseColor", c);
+                m.SetFloat("_Cull", 0f);
                 m.enableInstancing = true;
                 Save(m, name);
                 return m;
@@ -754,10 +765,15 @@ namespace NeonCoast.EditorTools
             AssetDatabase.DeleteAsset(profPath);
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, profPath);
-            var bloom = profile.Add<Bloom>(true); bloom.threshold.Override(0.95f); bloom.intensity.Override(0.6f); bloom.scatter.Override(0.65f);
+            // lo-fi evening-cruise grade: soft warm bloom, teal/violet shadows and peach highlights, grain, vignette
+            var bloom = profile.Add<Bloom>(true); bloom.threshold.Override(0.8f); bloom.intensity.Override(0.9f); bloom.scatter.Override(0.78f);
+            bloom.tint.Override(new Color(1f, 0.86f, 0.9f));
             var tone = profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
-            var vig = profile.Add<Vignette>(true); vig.intensity.Override(0.18f);
-            var color = profile.Add<ColorAdjustments>(true); color.saturation.Override(8f); color.postExposure.Override(0.1f);
+            var vig = profile.Add<Vignette>(true); vig.intensity.Override(0.3f); vig.smoothness.Override(0.5f); vig.color.Override(new Color(0.12f, 0.03f, 0.16f));
+            var color = profile.Add<ColorAdjustments>(true); color.saturation.Override(14f); color.postExposure.Override(0.15f); color.contrast.Override(6f);
+            var wb = profile.Add<WhiteBalance>(true); wb.temperature.Override(10f); wb.tint.Override(6f);
+            var split = profile.Add<SplitToning>(true); split.shadows.Override(new Color(0.35f, 0.42f, 0.7f)); split.highlights.Override(new Color(1f, 0.72f, 0.6f)); split.balance.Override(-10f);
+            var grain = profile.Add<FilmGrain>(true); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(0.22f); grain.response.Override(0.8f);
             foreach (var comp in profile.components) { comp.name = comp.GetType().Name; AssetDatabase.AddObjectToAsset(comp, profile); }
             EditorUtility.SetDirty(profile);
 

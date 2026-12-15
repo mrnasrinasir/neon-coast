@@ -44,21 +44,21 @@ namespace NeonCoast
                 return;
             }
 
-            camYaw = Mathf.LerpAngle(camYaw, car.transform.eulerAngles.y, 1f - Mathf.Exp(-dt * 4f));
+            camYaw = Mathf.LerpAngle(camYaw, car.transform.eulerAngles.y, 1f - Mathf.Exp(-dt * 2.6f));   // lazy cruise swing
             lookPitch = Mathf.Clamp(lookPitch, -12f, 55f);
             var yaw = Quaternion.Euler(0f, camYaw, 0f);
             var orbit = Quaternion.Euler(0f, camYaw + lookYaw, 0f) * Quaternion.Euler(lookPitch, 0f, 0f);
-            float back = 6.5f + spd * 0.03f;
+            float back = 7f + spd * 0.04f;
             Vector3 pivot = car.transform.position + Vector3.up * 1.1f;
             Vector3 want = pivot + orbit * new Vector3(0f, 1.1f, -back);
             if (want.y < car.transform.position.y + 0.4f) want.y = car.transform.position.y + 0.4f; // stay above the road
             // follow tightly while orbiting so the drag feels direct, softly while chasing
-            float follow = idle < ReturnDelay ? 20f : 8f;
+            float follow = idle < ReturnDelay ? 20f : 5f;
             transform.position = Vector3.Lerp(transform.position, want, 1f - Mathf.Exp(-dt * follow));
             float lead = Mathf.Lerp(4f, 0f, Mathf.Clamp01(Mathf.Abs(Mathf.DeltaAngle(0f, lookYaw)) / 60f));
             Vector3 look = pivot + yaw * Vector3.forward * lead;
             transform.rotation = Quaternion.LookRotation(look - transform.position);
-            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Min(80f, 60f + spd * 0.25f), dt * 3f);
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Min(76f, 58f + spd * 0.2f), dt * 1.5f);
         }
 
         void ReadLook(float dt)

@@ -263,7 +263,7 @@ def neon_word(word, vertical=False, board=True):
         cu.align_x = "CENTER"; cu.align_y = "CENTER"
         cu.size = 1.0 if not vertical else 1.3
         cu.fill_mode = "NONE"
-        cu.bevel_depth = 0.045
+        cu.bevel_depth = 0.085   # thick tubes so they read from the street
         cu.bevel_resolution = 2
         ob = bpy.data.objects.new("txt", cu)
         bpy.context.scene.collection.objects.link(ob)

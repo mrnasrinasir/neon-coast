@@ -491,7 +491,7 @@ namespace NeonCoast.EditorTools
         /// Neon word signs from the kit: over the shopfront, a blade sign at the corner, sometimes on the roof.
         static void KitSigns(Transform b, Mats m, float w, float dp, float h, float top, string zone, int front)
         {
-            double chance = zone == "neon" ? 1.0 : zone == "ocean" ? 0.7 : 0.25;
+            double chance = zone == "neon" ? 1.0 : zone == "ocean" ? 0.95 : 0.55;
             if (rng.NextDouble() >= chance) return;
             var words = zone == "neon" ? NeonWords : OceanWords;
             var rot = front == 1 ? Quaternion.identity : Quaternion.Euler(0, 180, 0);
@@ -508,7 +508,7 @@ namespace NeonCoast.EditorTools
                 var pos = roof ? new Vector3(front * dp * 0.15f, top + 0.3f, 0f) : new Vector3(fx, 4.8f, R(-0.15f, 0.15f) * w);
                 PlaceKit(sign, b, "Neon sign", pos, rot, Vector3.one * (roof ? sc * 1.5f : sc), map, false);
             }
-            if (zone == "neon" || rng.NextDouble() < 0.4)
+            if (zone == "neon" || rng.NextDouble() < 0.65)
             {
                 var blade = Kit("Signs/SignV_" + Pick(BladeWords), Vector3.forward);   // faces along the street
                 if (blade != null)
