@@ -29,9 +29,9 @@ namespace NeonCoast
                 fog = new Color(0.9f,0.62f,0.5f), sun = new Color(1f,0.6f,0.32f),
                 skyExposure = 1.1f, sunIntensity = 1.3f, sunElevation = 4f, sunAzimuth = 120f, neon = 1.6f, windows = 0.5f, lamps = 0.5f, bloom = 0.6f },
             new TimeKey { name = "Night", skyTint = new Color(0.25f,0.2f,0.45f), ground = new Color(0.08f,0.06f,0.12f),
-                ambientSky = new Color(0.12f,0.12f,0.28f), ambientEquator = new Color(0.16f,0.1f,0.22f), ambientGround = new Color(0.05f,0.04f,0.07f),
-                fog = new Color(0.1f,0.07f,0.18f), sun = new Color(0.5f,0.55f,1f),
-                skyExposure = 0.08f, sunIntensity = 0.15f, sunElevation = 40f, sunAzimuth = 60f, neon = 4f, windows = 1.6f, lamps = 1f, bloom = 1.1f },
+                ambientSky = new Color(0.3f,0.3f,0.55f), ambientEquator = new Color(0.4f,0.26f,0.46f), ambientGround = new Color(0.12f,0.1f,0.16f),
+                fog = new Color(0.2f,0.13f,0.32f), sun = new Color(0.55f,0.62f,1f),
+                skyExposure = 0.3f, sunIntensity = 0.45f, sunElevation = 40f, sunAzimuth = 60f, neon = 4.5f, windows = 2f, lamps = 1.6f, bloom = 1.1f },
         };
 
         [Header("Scene references (set by the scene builder)")]
@@ -46,6 +46,7 @@ namespace NeonCoast
         public ReflectionProbe probe;
         public Transform follow;
         public Material headlightMaterial;     // glowing lens on the car, brighter when the lights are on
+        public Material tailLightMaterial;     // tail lamps (player when not braking, and all traffic)
         public Vector3[] lampPositions;
 
         [Header("State")]
@@ -75,6 +76,7 @@ namespace NeonCoast
             foreach (var m in windowMaterials) Remember(m);
             Remember(lampMaterial);
             Remember(headlightMaterial);
+            Remember(tailLightMaterial);
             if (volume && volume.profile) volume.profile.TryGet(out bloom);
             for (int i = 0; i < 8; i++)
             {
@@ -232,6 +234,7 @@ namespace NeonCoast
             if (carLights != null)
                 foreach (var l in carLights) if (l) l.enabled = on;
             SetEmission(headlightMaterial, on ? 4f : 0.6f);
+            SetEmission(tailLightMaterial, on ? 2.2f : 1f);
         }
 
         void UpdateProbe(bool changed)

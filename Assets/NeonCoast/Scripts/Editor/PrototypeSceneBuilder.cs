@@ -781,7 +781,7 @@ namespace NeonCoast.EditorTools
             var world = mgr.AddComponent<WorldTime>();
             world.sun = sun; world.skybox = m.skybox; world.roadMaterials = new[] { m.road, m.junction, m.slab, m.walk };
             world.neonMaterials = m.neon; var wins = new List<Material>(m.deco); wins.AddRange(m.tower); wins.Add(m.storefront); world.windowMaterials = wins.ToArray();
-            world.lampMaterial = m.lamp; world.headlightMaterial = m.head; world.volume = vol; world.rain = ps; world.probe = probe; world.follow = car.transform;
+            world.lampMaterial = m.lamp; world.headlightMaterial = m.head; world.tailLightMaterial = m.brakeOff; world.volume = vol; world.rain = ps; world.probe = probe; world.follow = car.transform;
             world.lampPositions = lamps.ToArray();
             var q = mgr.AddComponent<QualityPresets>(); q.sun = sun; q.cam = rig.GetComponent<Camera>(); q.world = world;
             var hud = mgr.AddComponent<PerfHud>(); hud.car = car; hud.rig = rig; hud.world = world; hud.quality = q;
