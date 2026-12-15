@@ -43,11 +43,16 @@ namespace NeonCoast.EditorTools
 
                 var temp = new GameObject("ped temp");
                 var inst = PlaceModel(asset, temp.transform, Vector3.forward, Vector3.up, "Marker_Front", 0f);
+                // Stand the person up from their own anatomy (hips -> head is up, head -> nose is forward)
+                // rather than trusting the import axes: the marker fix alone left them lying down.
+                StandUp(inst.transform);
                 // import scale sanity check: a person is about 1.7 m tall
-                float lo = float.MaxValue, hi = float.MinValue;
-                foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) { lo = Mathf.Min(lo, r.bounds.min.y); hi = Mathf.Max(hi, r.bounds.max.y); }
-                float h = hi - lo;
-                if (h > 0.01f && (h < 1.2f || h > 2.3f)) inst.transform.localScale *= 1.72f / h;
+                var bb = PedBounds(inst.transform);
+                float h = bb.size.y;
+                if (h > 0.01f && (h < 1.2f || h > 2.3f)) { inst.transform.localScale *= 1.72f / h; bb = PedBounds(inst.transform); }
+                // feet on the ground, centred on the origin
+                inst.transform.position -= new Vector3(bb.center.x, bb.min.y, bb.center.z);
+                Debug.Log($"[NeonCoast] ped {n}: height {PedBounds(inst.transform).size.y:F2} m");
 
                 var tpl = new GameObject("Ped template " + n);
                 tpl.transform.SetParent(parent, false);
@@ -75,6 +80,32 @@ namespace NeonCoast.EditorTools
                 list.Add(tpl);
             }
             return list.ToArray();
+        }
+
+        static Bounds PedBounds(Transform t)
+        {
+            var rs = t.GetComponentsInChildren<Renderer>(true);
+            var b = rs.Length > 0 ? rs[0].bounds : new Bounds();
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        static Vector3 PartCentre(Transform root, string name)
+        {
+            var t = FindDeep(root, name);
+            var r = t ? t.GetComponent<Renderer>() : null;
+            return r ? r.bounds.center : new Vector3(float.NaN, 0f, 0f);
+        }
+
+        static void StandUp(Transform inst)
+        {
+            Vector3 head = PartCentre(inst, "Head"), hips = PartCentre(inst, "Hips"), nose = PartCentre(inst, "Nose");
+            if (float.IsNaN(head.x) || float.IsNaN(hips.x)) { Debug.LogWarning("[NeonCoast] ped model: no Head/Hips, orientation unchecked"); return; }
+            Vector3 up = (head - hips).normalized;
+            Vector3 fwd = float.IsNaN(nose.x) ? Vector3.zero : Vector3.ProjectOnPlane(nose - head, up);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.ProjectOnPlane(Mathf.Abs(up.z) < 0.9f ? Vector3.forward : Vector3.right, up);
+            var fix = Quaternion.LookRotation(Vector3.forward, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(fwd.normalized, up));
+            inst.SetPositionAndRotation(fix * inst.position, fix * inst.rotation);
         }
 
         /// Bakes `renderers` into one palette-UV mesh on a child of `tpl` placed at `pivot` (model space).
