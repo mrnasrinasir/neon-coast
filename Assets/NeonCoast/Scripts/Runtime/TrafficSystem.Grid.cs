@@ -106,12 +106,13 @@ namespace NeonCoast
 
         void UpdateGridCar(Agent a, float dt, Vector3 pp)
         {
+            if (CrashedUpdate(a, dt, pp)) return;
             // car ahead in the same lane
             float gap = 999f;
             for (int i = 0; i < activeGridCars; i++)
             {
                 var o = gridCars[i];
-                if (o == a || o.axis != a.axis || o.line != a.line || o.dir != a.dir) continue;
+                if (o == a || o.crashT > 0f || o.axis != a.axis || o.line != a.line || o.dir != a.dir) continue;
                 float g = (o.s - a.s) * a.dir;
                 if (g > 0f && g < gap) gap = g;
             }
@@ -121,6 +122,7 @@ namespace NeonCoast
             Vector3 d = pp - pos;
             float along = Vector3.Dot(d, fwd), lateral = Mathf.Abs(Vector3.Dot(d, right));
             if (along > 0f && along < 30f && lateral < 2.6f) gap = Mathf.Min(gap, along - CarLength);
+            gap = CrashedGap(pos, fwd, gap);
 
             // signal at the next crossing: stop at the line unless already too close to stop (amber run)
             int j = NextCrossing(a.axis, a.s, a.dir, -(GridLane + 1.5f));
@@ -177,11 +179,10 @@ namespace NeonCoast
 
         void UpdateGridPed(Agent a, float dt, Vector3 pp)
         {
+            if (PedKnocked(a, dt, pp)) return;
             a.s += a.speed * dt * a.dir;
             if (a.dir > 0 ? a.s > TMax(a.axis, a.line) - 2f : a.s < TMin(a.axis, a.line) + 2f) { a.dir = -a.dir; a.offset = -a.offset; }   // turn back at the loop
-            Vector3 pos = GridPos(a) + Vector3.up * 0.12f;
-            Vector3 d = pos - pp; d.y = 0f;
-            if (d.sqrMagnitude < 16f) pos += d.normalized * (4f - d.magnitude);
+            Vector3 pos = PedAdjust(a, GridPos(a) + Vector3.up * 0.12f, dt, pp);
             a.phase += dt * a.speed * 4f;
             pos.y += Mathf.Abs(Mathf.Sin(a.phase)) * 0.05f;
             a.t.SetPositionAndRotation(pos, Quaternion.LookRotation(GridFwd(a)));

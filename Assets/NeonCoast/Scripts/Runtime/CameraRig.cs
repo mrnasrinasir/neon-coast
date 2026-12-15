@@ -5,7 +5,7 @@ namespace NeonCoast
 {
     /// Close chase (default), far chase and interior cockpit cameras. C, gamepad Y or the Camera button cycles them.
     /// Look around: drag with the mouse (either button), the gamepad right stick, or a finger on
-    /// empty screen. After a moment without input the view eases back behind the car.
+    /// empty screen. The view stays where it is put until Cam Reset (V, right stick click or button).
     [RequireComponent(typeof(Camera))]
     public class CameraRig : MonoBehaviour
     {
@@ -32,6 +32,7 @@ namespace NeonCoast
 
         void LateUpdate()
         {
+            if (DriveInput.Pressed(Key.V, g => g.rightStickButton)) ResetView();
             if (DriveInput.Pressed(Key.C, g => g.buttonNorth)) { if (cockpit) { cockpit = false; far = false; } else if (far) cockpit = true; else far = true; Apply(); }
             float dt = Time.deltaTime;
             float spd = Mathf.Abs(car.Speed);
@@ -46,11 +47,12 @@ namespace NeonCoast
             }
 
             camYaw = Mathf.LerpAngle(camYaw, car.transform.eulerAngles.y, 1f - Mathf.Exp(-dt * 2.6f));   // lazy cruise swing
-            lookPitch = Mathf.Clamp(lookPitch, -12f, 55f);
+            float basePitch = far ? 10f : 13f;   // default view looks down on the car a little
+            lookPitch = Mathf.Clamp(lookPitch, -5f - basePitch, 60f - basePitch);
             var yaw = Quaternion.Euler(0f, camYaw, 0f);
-            var orbit = Quaternion.Euler(0f, camYaw + lookYaw, 0f) * Quaternion.Euler(lookPitch, 0f, 0f);
+            var orbit = Quaternion.Euler(0f, camYaw + lookYaw, 0f) * Quaternion.Euler(lookPitch + basePitch, 0f, 0f);
             float back = (far ? 7f : 4.4f) + spd * (far ? 0.04f : 0.025f);
-            float rise = far ? 1.1f : 0.55f;
+            float rise = far ? 1.2f : 0.9f;
             Vector3 pivot = car.transform.position + Vector3.up * 1.1f;
             Vector3 want = pivot + orbit * new Vector3(0f, rise, -back);
             if (want.y < car.transform.position.y + 0.4f) want.y = car.transform.position.y + 0.4f; // stay above the road
@@ -84,15 +86,11 @@ namespace NeonCoast
                 idle = 0f;
                 return;
             }
-            idle += dt;
-            if (idle > ReturnDelay)
-            {
-                // ease back behind the car (faster when driving)
-                float k = 1f - Mathf.Exp(-dt * (Mathf.Abs(car.Speed) > 2f ? 3f : 1.2f));
-                lookYaw = Mathf.LerpAngle(lookYaw, 0f, k);
-                lookPitch = Mathf.Lerp(lookPitch, 0f, k);
-            }
+            idle += dt;   // the view stays where it was put; Cam Reset (V / right stick click) brings it back
         }
+
+        /// Puts the camera back behind the car at the default height.
+        public void ResetView() { lookYaw = 0f; lookPitch = 0f; idle = 99f; }
 
         void Apply()
         {

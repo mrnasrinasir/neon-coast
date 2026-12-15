@@ -109,9 +109,9 @@ namespace NeonCoast
             hand = new Rect(w - pad * 2 - mid * 2, h - pad * 2 - mid * 1.6f, mid, mid * 0.6f);
 
             topRow.Clear();
-            string[] labels = { "Car", "Camera", "Map", "Time", "Rain", "Assists", "Quality", "Reset" };
-            Key[] keys = { Key.Tab, Key.C, Key.M, Key.T, Key.R, Key.G, Key.Q, Key.Enter };
-            float bw = Mathf.Min(w * 0.11f, 140f), bh = Mathf.Max(44f, s * 0.08f), gap = 6f;
+            string[] labels = { "Car", "Camera", "Cam Reset", "Map", "Time", "Rain", "Assists", "Quality", "Reset" };
+            Key[] keys = { Key.Tab, Key.C, Key.V, Key.M, Key.T, Key.R, Key.G, Key.Q, Key.Enter };
+            float bw = Mathf.Min(w * 0.1f, 140f), bh = Mathf.Max(44f, s * 0.08f), gap = 6f;
             float total = labels.Length * bw + (labels.Length - 1) * gap;
             float x0 = (w - total) * 0.5f, y0 = Mathf.Max(8f, h * 0.02f);
             for (int i = 0; i < labels.Length; i++)

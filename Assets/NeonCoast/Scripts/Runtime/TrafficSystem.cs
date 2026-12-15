@@ -34,6 +34,10 @@ namespace NeonCoast
             public bool car, grid;
             public int axis, line, decided = -1, turnDir;   // grid streets only
             public float turnAt;
+            public Rigidbody rb;
+            public float crashT;                             // seconds since a crash, 0 = driving
+            public float knock, recover, dodge;              // pedestrian reactions
+            public Vector3 knockPos, knockVel, knockDir, recoverFrom, dodgeDir, dodgeOff;
         }
 
         readonly List<Agent> cars = new List<Agent>(), peds = new List<Agent>();
@@ -98,6 +102,8 @@ namespace NeonCoast
             Vector3 pp = player ? player.position : Vector3.zero;
             // track the player's place along the loop cheaply: search near the last value
             playerS = NearestNear(pp, playerS);
+            TrackPlayer(pp, dt);
+            DetectCrashes();
 
             for (int i = 0; i < activeCars; i++) UpdateCar(cars[i], dt, pp);
             for (int i = 0; i < activePeds; i++) UpdatePed(peds[i], dt, pp);
@@ -119,12 +125,13 @@ namespace NeonCoast
 
         void UpdateCar(Agent a, float dt, Vector3 pp)
         {
+            if (CrashedUpdate(a, dt, pp)) return;
             // gap to the next car ahead in the same lane
             float gap = 999f;
             for (int i = 0; i < activeCars; i++)
             {
                 var o = cars[i];
-                if (o == a || o.dir != a.dir || o.offset != a.offset) continue;
+                if (o == a || o.crashT > 0f || o.dir != a.dir || o.offset != a.offset) continue;
                 float g = Wrap((o.s - a.s) * a.dir);
                 if (g < gap) gap = g;
             }
@@ -138,6 +145,7 @@ namespace NeonCoast
             Vector3 d = pp - pos;
             float along = Vector3.Dot(d, fwd), lateral = Mathf.Abs(Vector3.Dot(d, right));
             if (along > 0f && along < 30f && lateral < 2.6f) gap = Mathf.Min(gap, along - CarLength);
+            gap = CrashedGap(pos, fwd, gap);
 
             float want = Mathf.Min(a.cruise, Mathf.Max(0f, (gap - 5f) * 0.9f));
             float rate = want < a.speed ? 9f : 2.5f;
@@ -154,13 +162,11 @@ namespace NeonCoast
 
         void UpdatePed(Agent a, float dt, Vector3 pp)
         {
+            if (PedKnocked(a, dt, pp)) return;
             a.s = Wrap(a.s + a.speed * dt * a.dir);
             Sample(a.s, out var c, out var tan);
             Vector3 side = new Vector3(tan.z, 0f, -tan.x);
-            Vector3 pos = c + side * a.offset + Vector3.up * 0.12f;
-            // step away from a car coming onto the pavement
-            Vector3 d = pos - pp; d.y = 0f;
-            if (d.sqrMagnitude < 16f) pos += d.normalized * (4f - d.magnitude);
+            Vector3 pos = PedAdjust(a, c + side * a.offset + Vector3.up * 0.12f, dt, pp);
             a.phase += dt * a.speed * 4f;
             pos.y += Mathf.Abs(Mathf.Sin(a.phase)) * 0.05f;
             a.t.SetPositionAndRotation(pos, Quaternion.LookRotation(tan * a.dir));
@@ -219,7 +225,7 @@ namespace NeonCoast
                     }
                 var trb = go.AddComponent<Rigidbody>(); trb.isKinematic = true;
                 var tcol = go.AddComponent<BoxCollider>(); tcol.center = new Vector3(0, 0.75f, 0); tcol.size = new Vector3(1.8f, 1.1f, 4.4f);
-                return new Agent { t = go.transform, car = true };
+                return new Agent { t = go.transform, car = true, rb = trb };
             }
             var root = new GameObject("Traffic car " + i).transform; root.SetParent(transform, false);
             bool van = rng.NextDouble() < 0.18;
@@ -247,7 +253,7 @@ namespace NeonCoast
                     if (tyre) w.GetComponent<Renderer>().sharedMaterial = tyre;
                 }
             }
-            return new Agent { t = root, car = true };
+            return new Agent { t = root, car = true, rb = rb };
         }
 
         Agent MakePed(int i)

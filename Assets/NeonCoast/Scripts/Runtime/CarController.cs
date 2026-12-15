@@ -252,6 +252,7 @@ namespace NeonCoast
             // return to centre faster than turning in, so quick left-right changes feel responsive
             float steerRate = Mathf.Abs(steerTarget) < Mathf.Abs(steer) || steerTarget * steer < 0f ? c.steerSpeed * 1.6f : c.steerSpeed;
             steer = Mathf.MoveTowards(steer, steerTarget, steerRate * dt);
+            if (assists) steer = Mathf.MoveTowards(steer, steerTarget, steerRate * 0.8f * dt);   // easy mode: quicker, still smooth
             float speedFactor = 1f + Mathf.Abs(fwdSpeed) / (assists ? 40f : 60f); // gentle: keeps plenty of lock at city speeds
             steerAngle = steer * c.maxSteerDeg / speedFactor;
 
@@ -394,21 +395,27 @@ namespace NeonCoast
             rb.AddForce(-v * speed * 0.5f * 1.2f * c.dragArea);
             if (groundedCount > 0) rb.AddForce(-transform.up * c.downforce * fwdSpeed * fwdSpeed);
 
-            // ---- stability control: tame oversteer when assists are on ----
+            // ---- easy handling (assists on): steer the yaw rate directly and soak up sideways slides ----
+            // The tyre model still runs underneath; this guides the car to where the stick points, so
+            // turning is easy and smooth at any speed and spins are rare.
             StabilityActive = false;
-            if (assists && groundedCount >= 3 && Mathf.Abs(fwdSpeed) > 5f)
+            if (assists && groundedCount >= 3 && Mathf.Abs(fwdSpeed) > 0.8f)
             {
                 float yaw = Vector3.Dot(rb.angularVelocity, transform.up);
                 float wheelbase = 2.6f;
-                float target = fwdSpeed * Mathf.Tan(steerAngle * Mathf.Deg2Rad) / wheelbase;
-                float maxYaw = c.grip * 9.81f / Mathf.Max(5f, Mathf.Abs(fwdSpeed));
+                float lock_ = steer * c.maxSteerDeg * Mathf.Deg2Rad;
+                float target = fwdSpeed * Mathf.Tan(lock_) / wheelbase;                       // geometric turn rate
+                float maxYaw = c.grip * 9.81f * 1.15f / Mathf.Max(4f, Mathf.Abs(fwdSpeed));  // what the tyres can hold
                 target = Mathf.Clamp(target, -maxYaw, maxYaw);
-                float excess = yaw - target;
-                if (Mathf.Abs(excess) > 0.12f && Mathf.Sign(excess) == Mathf.Sign(yaw))
-                {
-                    rb.AddTorque(-transform.up * excess * c.mass * 6f);
-                    StabilityActive = true;
-                }
+                float err = target - yaw;
+                rb.AddTorque(transform.up * err * c.mass * 5f);
+                StabilityActive = Mathf.Abs(err) > 0.25f;
+
+                // bleed off sideways velocity so the car goes where it points (keeps a little drift feel)
+                Vector3 side = transform.right;
+                float vSide = Vector3.Dot(v, side);
+                float keep = cmd.handbrake ? 0.85f : 0.2f;
+                rb.AddForce(-side * vSide * c.mass * (1f - keep) * 2.5f);
             }
 
             // airborne: keep the car level-ish so jumps land on wheels
