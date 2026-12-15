@@ -400,8 +400,9 @@ namespace NeonCoast.EditorTools
                 }
                 var asset = AssetDatabase.LoadAssetAtPath<GameObject>(p);
                 var holder = new GameObject("kit temp");
-                var inst = PlaceModel(asset, holder.transform, fwd, Vector3.up, "Marker_Front", 0f);
-                var mesh = FlattenToMesh(inst, "Kit_" + relPath.Replace('/', '_') + (fwd == Vector3.forward ? "_Z" : ""), t => false, out var slotMats);
+                // flatten relative to the identity holder so the marker alignment and import scale are baked in
+                PlaceModel(asset, holder.transform, fwd, Vector3.up, "Marker_Front", 0f);
+                var mesh = FlattenToMesh(holder, "Kit_" + relPath.Replace('/', '_') + (fwd == Vector3.forward ? "_Z" : ""), t => false, out var slotMats);
                 if (mesh != null)
                 {
                     var slots = new string[slotMats.Length];
@@ -495,7 +496,7 @@ namespace NeonCoast.EditorTools
             if (sign != null)
             {
                 float sw = sign.bounds.size.z;
-                float sc = Mathf.Min(w * 0.55f, 9f) / Mathf.Max(0.1f, sw);
+                float sc = Mathf.Clamp(Mathf.Min(w * 0.55f, 9f) / Mathf.Max(0.1f, sw), 0.3f, 3f);   // never a giant sign
                 bool roof = zone != "downtown" && rng.NextDouble() < 0.3;
                 var pos = roof ? new Vector3(front * dp * 0.15f, top + 0.3f, 0f) : new Vector3(fx, 4.8f, R(-0.15f, 0.15f) * w);
                 PlaceKit(sign, b, "Neon sign", pos, rot, Vector3.one * (roof ? sc * 1.5f : sc), map, false);
