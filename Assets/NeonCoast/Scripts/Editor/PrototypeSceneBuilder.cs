@@ -56,6 +56,7 @@ namespace NeonCoast.EditorTools
             BuildGroundAndRoad(mats);
             BuildBeach(mats);
             BuildLandmarks(mats);
+            BuildMoreLandmarks(mats);
             BuildGrid(mats);
             BuildHighway(mats);
             BuildBuildings(mats);
@@ -833,6 +834,8 @@ namespace NeonCoast.EditorTools
             traffic.roadHalfWidth = RoadW / 2f; traffic.walkWidth = Walk;
             traffic.carTemplates = TrafficTemplates(m, mgr.transform); traffic.templatePaint = m.paint;
             BakeGridTraffic(m, traffic);
+            // step 10: landmark discovery
+            BakeLandmarks(mgr);
             // step 9: minimap, full map and waypoint
             var map = mgr.AddComponent<MapHud>(); map.car = car; map.roads = traffic; map.roadHalfWidth = RoadW / 2f; map.highway = HighwayPath();
             q.traffic = traffic;

@@ -443,7 +443,7 @@ def build_all(out, render):
         os.makedirs(os.path.join(out, sub), exist_ok=True)
     kit = [("StreamlineHotel", streamline_hotel), ("Ziggurat", ziggurat), ("Motel", motel), ("DecoTower", deco_tower)]
     words = ["HOTEL", "MOTEL", "CORAL", "SEABREEZE", "PALM COURT", "SUNSET", "DINER", "CAFE", "LOUNGE",
-             "DANCE", "ARCADE", "SURF SHOP", "VIDEO", "RADIO", "CLUB", "BAR"]
+             "DANCE", "ARCADE", "SURF SHOP", "VIDEO", "RADIO", "CLUB", "BAR", "NEON COAST", "DRIVE IN"]
     vertical = ["HOTEL", "CORAL", "DANCE", "CLUB", "BAR", "CAFE"]
     props = [("Palm", lambda r: palm(r)), ("PalmTall", lambda r: palm(r, "PalmTall", 12.0, 1.2)),
              ("DecoLamp", lambda r: street_lamp()), ("Bench", lambda r: bench()),

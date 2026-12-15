@@ -22,7 +22,7 @@ namespace NeonCoast
         bool hasWaypoint;
         Vector3 waypoint;
         Transform beacon;
-        GUIStyle label, title, small;
+        GUIStyle label, title, small, goldLabel;
         Rect fullRect;
 
         static readonly (string name, Vector2 pos)[] Districts =
@@ -37,7 +37,8 @@ namespace NeonCoast
         static readonly Color Land = new Color(0.16f, 0.12f, 0.24f), Sea = new Color(0.06f, 0.2f, 0.27f),
                               Road = new Color(0.95f, 0.85f, 0.95f), Street = new Color(0.62f, 0.55f, 0.72f),
                               Pink = new Color(1f, 0.3f, 0.75f), Teal = new Color(0.3f, 1f, 0.95f),
-                              Sand = new Color(0.85f, 0.7f, 0.55f), Highway = new Color(1f, 0.72f, 0.45f);
+                              Sand = new Color(0.85f, 0.7f, 0.55f), Highway = new Color(1f, 0.72f, 0.45f),
+                              Gold = new Color(1f, 0.85f, 0.3f), Grey = new Color(0.6f, 0.6f, 0.7f);
 
         void Start()
         {
@@ -188,6 +189,7 @@ namespace NeonCoast
             label = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             label.normal.textColor = Teal;
             title = new GUIStyle(label) { fontSize = 22 }; title.normal.textColor = Color.white;
+            goldLabel = new GUIStyle(label) { fontSize = 15 }; goldLabel.normal.textColor = Gold;
             small = new GUIStyle(GUI.skin.box) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
             small.normal.textColor = Color.white;
         }
@@ -208,6 +210,18 @@ namespace NeonCoast
                 GUI.color = new Color(0f, 0f, 0f, 0.7f); GUI.DrawTexture(new Rect(0, 0, w, h), white); GUI.color = Color.white;
                 GUI.DrawTexture(fullRect, tex);
                 foreach (var dname in Districts) GUI.Label(Centered(MapFull(fullRect, dname.pos), 240, 30), dname.name, label);
+                var lt = LandmarkTracker.Instance;
+                if (lt && lt.Found != null)
+                {
+                    for (int i = 0; i < lt.Count; i++)
+                    {
+                        Vector2 lp = MapFull(fullRect, new Vector2(lt.positions[i].x, lt.positions[i].z));
+                        bool f = lt.Found[i];
+                        Marker(lp, s * 0.018f, f ? Gold : Grey);
+                        GUI.Label(Centered(lp + new Vector2(0f, s * 0.03f), 260, 26), f ? lt.names[i] : "?", f ? goldLabel : label);
+                    }
+                    GUI.Label(new Rect(0f, fullRect.yMax + 4f, w, 30), $"Landmarks found  {lt.FoundCount} / {lt.Count}", title);
+                }
                 if (hasWaypoint) Marker(MapFull(fullRect, new Vector2(waypoint.x, waypoint.z)), s * 0.03f, Pink);
                 Arrow(MapFull(fullRect, new Vector2(cp.x, cp.z)), heading, s * 0.03f, Teal);
                 GUI.Label(new Rect(0f, fullRect.y - 34, w, 30),
@@ -237,6 +251,13 @@ namespace NeonCoast
                 Vector3 d = waypoint - cp; d.y = 0f;
                 GUI.Box(new Rect(r.x, r.yMax + 4f, mm, 26f), $"Waypoint  {Distance(d.magnitude)}", small);
             }
+            var lm = LandmarkTracker.Instance;
+            if (lm && lm.Found != null)
+                for (int i = 0; i < lm.Count; i++)
+                {
+                    Vector2 lp = MapPoint(r, uv, new Vector2(lm.positions[i].x, lm.positions[i].z));
+                    if (r.Contains(lp)) Marker(lp, 6f, lm.Found[i] ? Gold : Grey);
+                }
             Arrow(r.center, heading, 9f, Teal);
         }
 
