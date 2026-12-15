@@ -178,6 +178,22 @@ namespace NeonCoast.EditorTools
                     var p = new Vector3(p2.x, 0.12f, p2.y);
                     if (n % 2 == 0) StreetLight(m, block, p, new Vector3(e.outN.x, 0, e.outN.y));
                     else if (zone != "downtown" || n % 4 == 1) Palm(block, m, p - new Vector3(e.outN.x, 0, e.outN.y) * 0.8f - block.position);
+                    // street furniture between them
+                    if (d + perimeterStep * 0.5f < len - 8f && rng.NextDouble() < 0.7)
+                    {
+                        var q2 = Vector2.Lerp(e.a, e.b, (d + perimeterStep * 0.5f) / len) - e.outN * 1.6f;
+                        var toRoad = new Vector3(e.outN.x, 0, e.outN.y);
+                        string prop = Pick(zone == "downtown" ? new[] { "Bench", "Bin", "Hydrant", "PhoneBooth" } : new[] { "Bench", "Bench", "Bin", "PhoneBooth", "Hydrant" });
+                        var kp = Kit("Props/" + prop, Vector3.forward);
+                        if (kp != null)
+                        {
+                            var accent = m.trim[1 + rng.Next(m.trim.Length - 1)];
+                            // benches face the pavement (back to the road), booths face the pavement too
+                            var facing = Quaternion.LookRotation(prop == "Hydrant" ? toRoad : -toRoad);
+                            PlaceKit(kp, block, prop, new Vector3(q2.x, 0.12f, q2.y) - block.position, facing, Vector3.one,
+                                     slot => KitMat(m, slot, m.pole, accent, m.neon[0], m.neon[0], m.awning[0]), prop == "PhoneBooth");
+                        }
+                    }
                 }
             }
 
@@ -218,6 +234,15 @@ namespace NeonCoast.EditorTools
             var t = new GameObject("Street light").transform; t.SetParent(parent, true);
             t.position = worldPos;
             t.rotation = Quaternion.LookRotation(towardRoad);
+            var kl = Kit("Props/DecoLamp", Vector3.forward);
+            if (kl != null)
+            {
+                PlaceKit(kl, t, "Deco lamp", Vector3.zero, Quaternion.identity, Vector3.one,
+                         slot => slot == "WindowLit" ? m.lamp : KitMat(m, slot, m.pole, m.trim[0], m.neon[0], m.neon[0], m.awning[0]), false);
+                var bc = t.gameObject.AddComponent<BoxCollider>(); bc.center = new Vector3(0, 3.5f, 0); bc.size = new Vector3(0.4f, 7f, 0.4f);
+                lamps.Add(t.TransformPoint(new Vector3(0, 6.3f, 2.2f)));
+                return;
+            }
             Cube("Pole", t, new Vector3(0, 3.5f, 0), new Vector3(0.18f, 7f, 0.18f), m.pole, true);
             Cube("Arm", t, new Vector3(0, 7f, 1.2f), new Vector3(0.12f, 0.12f, 2.4f), m.pole, false);
             Cube("Lamp", t, new Vector3(0, 6.85f, 2.3f), new Vector3(0.5f, 0.18f, 0.8f), m.lamp, false);

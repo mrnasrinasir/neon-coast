@@ -19,6 +19,11 @@ namespace NeonCoast.EditorTools
             var b = new GameObject("Building").transform; b.SetParent(parent, false);
             b.localPosition = c; b.localRotation = Quaternion.Euler(0, yaw, 0);
             bool tower = zone == "downtown" && h > 38;
+            if (!tower && rng.NextDouble() < 0.85 && KitBuilding(b, m, w, dp, zone, front, out float kitTop, out float kitH))
+            {
+                KitSigns(b, m, w, dp, kitH, kitTop, zone, front);
+                return;
+            }
             float top = tower ? TowerBuilding(b, m, w, dp, h, front) : DecoBuilding(b, m, w, dp, h, zone, front);
             NeonSigns(b, m, w, dp, h, top, zone, front, tower);
         }
@@ -371,8 +376,157 @@ namespace NeonCoast.EditorTools
 
         /// Merges all renderers under `root` (except kept ones) into one mesh with a submesh per material,
         /// so a car costs a handful of draw calls instead of dozens.
+        // ---------- Blender city kit (Tools/Blender/make_city.py) ----------
+        const string KitDir = Root + "/Models/City/";
+
+        class KitPiece { public Mesh mesh; public string[] slots; public Bounds bounds; }
+        static readonly Dictionary<string, KitPiece> kitCache = new Dictionary<string, KitPiece>();
+
+        /// Loads a kit model once, turned so its front faces `fwd` (+X for buildings and signs, +Z for lamps),
+        /// flattened into one mesh with a submesh per Blender material slot. Null when the file is missing.
+        static KitPiece Kit(string relPath, Vector3 fwd)
+        {
+            string key = relPath + fwd;
+            if (kitCache.TryGetValue(key, out var hit)) return hit;
+            string p = KitDir + relPath + ".fbx";
+            KitPiece piece = null;
+            var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+            if (imp != null)
+            {
+                if (!imp.isReadable || imp.importAnimation || imp.importCameras || imp.importLights)
+                {
+                    imp.isReadable = true; imp.importAnimation = false; imp.importCameras = false; imp.importLights = false;
+                    imp.SaveAndReimport();
+                }
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+                var holder = new GameObject("kit temp");
+                var inst = PlaceModel(asset, holder.transform, fwd, Vector3.up, "Marker_Front", 0f);
+                var mesh = FlattenToMesh(inst, "Kit_" + relPath.Replace('/', '_') + (fwd == Vector3.forward ? "_Z" : ""), t => false, out var slotMats);
+                if (mesh != null)
+                {
+                    var slots = new string[slotMats.Length];
+                    for (int i = 0; i < slots.Length; i++) slots[i] = slotMats[i] ? slotMats[i].name.Split(' ')[0].Split('.')[0] : "";
+                    piece = new KitPiece { mesh = mesh, slots = slots, bounds = mesh.bounds };
+                }
+                Object.DestroyImmediate(holder);
+            }
+            kitCache[key] = piece;
+            return piece;
+        }
+
+        static GameObject PlaceKit(KitPiece k, Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 scale,
+                                   System.Func<string, Material> map, bool collider)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos; go.transform.localRotation = rot; go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = k.mesh;
+            var mats = new Material[k.slots.Length];
+            for (int i = 0; i < mats.Length; i++) mats[i] = map(k.slots[i]);
+            go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            if (collider) { var bc = go.AddComponent<BoxCollider>(); bc.center = k.bounds.center; bc.size = k.bounds.size; }
+            return go;
+        }
+
+        /// Default slot -> game material mapping; per-building colours are passed in.
+        static Material KitMat(Mats m, string slot, Material wall, Material accent, Material neonA, Material neonB, Material awning)
+        {
+            switch (slot)
+            {
+                case "Wall": return wall;
+                case "Trim": return m.trim[0];
+                case "Accent": return accent;
+                case "Awning": return awning;
+                case "Neon": return neonA;
+                case "NeonB": return neonB;
+                case "WindowLit": return m.windowLit;
+                case "WindowDark": return m.windowDark;
+                case "Glass": return m.storefront;
+                case "Metal": return m.metal;
+                case "Roof": return m.stone;
+                case "Board": return m.billboard;
+                case "Trunk": return m.trunk;
+                case "Frond": return m.frond;
+                default: return m.darkTrim;
+            }
+        }
+
+        static readonly string[] OceanKit = { "Buildings/StreamlineHotel", "Buildings/StreamlineHotel", "Buildings/Motel", "Buildings/Ziggurat" };
+        static readonly string[] NeonKit = { "Buildings/StreamlineHotel", "Buildings/Ziggurat", "Buildings/Ziggurat", "Buildings/Motel" };
+        static readonly string[] DowntownKit = { "Buildings/Ziggurat", "Buildings/DecoTower", "Buildings/DecoTower" };
+
+        /// A Blender-modelled building fitted to the lot (dp deep along local x, w wide along local z).
+        static bool KitBuilding(Transform b, Mats m, float w, float dp, string zone, int front, out float top, out float height)
+        {
+            top = height = 0f;
+            var list = zone == "ocean" ? OceanKit : zone == "neon" ? NeonKit : DowntownKit;
+            var k = Kit(Pick(list), Vector3.right);
+            if (k == null) return false;
+            Vector3 size = k.bounds.size;              // x = depth, z = width
+            float sx = dp / size.x, sz = w / size.z;
+            if (Mathf.Max(sx, sz) / Mathf.Min(sx, sz) > 1.7f) return false;   // would look stretched
+            float sy = Mathf.Clamp(Mathf.Sqrt(sx * sz), 0.6f, 1.6f);
+            var accent = m.trim[1 + rng.Next(m.trim.Length - 1)];
+            var wall = Pick(m.wall); var nA = Pick(m.neon); var nB = Pick(m.neon); var aw = Pick(m.awning);
+            var rot = front == 1 ? Quaternion.identity : Quaternion.Euler(0, 180, 0);
+            var pos = new Vector3(-k.bounds.center.x * sx * front, 0f, -k.bounds.center.z * sz * front);
+            PlaceKit(k, b, "Kit building", pos, rot, new Vector3(sx, sy, sz), slot => KitMat(m, slot, wall, accent, nA, nB, aw), true);
+            height = k.bounds.max.y * sy;
+            top = height;
+            return true;
+        }
+
+        static readonly string[] OceanWords = { "HOTEL", "MOTEL", "CORAL", "SEABREEZE", "PALM_COURT", "SUNSET", "SURF_SHOP", "CAFE" };
+        static readonly string[] NeonWords = { "DANCE", "CLUB", "BAR", "ARCADE", "VIDEO", "RADIO", "LOUNGE", "DINER", "HOTEL" };
+        static readonly string[] BladeWords = { "HOTEL", "CORAL", "DANCE", "CLUB", "BAR", "CAFE" };
+
+        /// Neon word signs from the kit: over the shopfront, a blade sign at the corner, sometimes on the roof.
+        static void KitSigns(Transform b, Mats m, float w, float dp, float h, float top, string zone, int front)
+        {
+            double chance = zone == "neon" ? 1.0 : zone == "ocean" ? 0.7 : 0.25;
+            if (rng.NextDouble() >= chance) return;
+            var words = zone == "neon" ? NeonWords : OceanWords;
+            var rot = front == 1 ? Quaternion.identity : Quaternion.Euler(0, 180, 0);
+            float fx = front * (dp / 2f + 0.25f);
+            Material nA = Pick(m.neon), nB = Pick(m.neon);
+            System.Func<string, Material> map = slot => KitMat(m, slot, m.billboard, m.trim[0], nA, nB, m.awning[0]);
+
+            var sign = Kit("Signs/Sign_" + Pick(words), Vector3.right);
+            if (sign != null)
+            {
+                float sw = sign.bounds.size.z;
+                float sc = Mathf.Min(w * 0.55f, 9f) / Mathf.Max(0.1f, sw);
+                bool roof = zone != "downtown" && rng.NextDouble() < 0.3;
+                var pos = roof ? new Vector3(front * dp * 0.15f, top + 0.3f, 0f) : new Vector3(fx, 4.8f, R(-0.15f, 0.15f) * w);
+                PlaceKit(sign, b, "Neon sign", pos, rot, Vector3.one * (roof ? sc * 1.5f : sc), map, false);
+            }
+            if (zone == "neon" || rng.NextDouble() < 0.4)
+            {
+                var blade = Kit("Signs/SignV_" + Pick(BladeWords), Vector3.forward);   // faces along the street
+                if (blade != null)
+                {
+                    float sc = Mathf.Clamp((h * 0.45f) / Mathf.Max(0.1f, blade.bounds.size.y), 0.6f, 1.6f);
+                    var pos = new Vector3(fx + front * 1.1f, Mathf.Min(h * 0.35f, 9f), (rng.NextDouble() < 0.5 ? -1 : 1) * w * 0.38f);
+                    PlaceKit(blade, b, "Blade sign", pos, Quaternion.identity, Vector3.one * sc, map, false);
+                }
+            }
+        }
+
         static void Flatten(GameObject root, string assetName, System.Func<Transform, bool> keep)
         {
+            var mesh = FlattenToMesh(root, assetName, keep, out var mats);
+            if (mesh == null) return;
+            var go = new GameObject("Merged");
+            go.transform.SetParent(root.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+        }
+
+        /// Merges all renderers under `root` (except kept ones) into one mesh asset with a submesh per
+        /// material, removing the merged renderers. Returns null when there is nothing to merge.
+        static Mesh FlattenToMesh(GameObject root, string assetName, System.Func<Transform, bool> keep, out Material[] materials)
+        {
+            materials = null;
             var groups = new Dictionary<Material, List<CombineInstance>>();
             var order = new List<Material>();
             var merged = new List<MeshRenderer>();
@@ -391,7 +545,7 @@ namespace NeonCoast.EditorTools
                 }
                 merged.Add(mr);
             }
-            if (order.Count == 0) return;
+            if (order.Count == 0) return null;
             var parts = new List<CombineInstance>();
             foreach (var mat in order)
             {
@@ -410,10 +564,8 @@ namespace NeonCoast.EditorTools
                 var mf = mr.GetComponent<MeshFilter>();
                 Object.DestroyImmediate(mr); if (mf) Object.DestroyImmediate(mf);
             }
-            var go = new GameObject("Merged");
-            go.transform.SetParent(root.transform, false);
-            go.AddComponent<MeshFilter>().sharedMesh = final;
-            go.AddComponent<MeshRenderer>().sharedMaterials = order.ToArray();
+            materials = order.ToArray();
+            return final;
         }
 
         /// A wheel visual for CarController: the visual's local Y is the axle (the controller spins it).

@@ -44,7 +44,7 @@ namespace NeonCoast.EditorTools
                 return;
             }
             rng = new System.Random(1986);
-            occupied.Clear(); lamps.Clear(); frondMesh = null;
+            occupied.Clear(); lamps.Clear(); frondMesh = null; kitCache.Clear();
             foreach (var d in new[] { Gen, Gen + "/Materials", Gen + "/Textures", Gen + "/Meshes", Root + "/Scenes" }) Directory.CreateDirectory(d);
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -132,7 +132,8 @@ namespace NeonCoast.EditorTools
         {
             public Material junction, slab, road, walk, ground, sand, ocean, trunk, frond, pole, lamp, white, glass, tyre, rim, darkTrim, paint, brakeOn, brakeOff, head, interior, pier, wheelFrame;
             public Material[] deco, tower, neon, trim, awning;
-            public Material storefront, billboard, stone, metal, skin;
+            public Material storefront, billboard, stone, metal, skin, windowLit, windowDark;
+            public Material[] wall;
             public Material[] trafficPaint, clothes;
             public Material skybox;
 
@@ -198,6 +199,11 @@ namespace NeonCoast.EditorTools
                 billboard = Lit("BillboardPanel", Hex("#141019"), 0.4f, 0f);
                 stone = Lit("Stone", Hex("#d9cfc1"), 0.2f, 0f);
                 metal = Lit("RoofMetal", Hex("#8d949c"), 0.5f, 0.7f);
+                string[] wallCols = { "#f6c6d0", "#bfe8e0", "#fde2b8", "#e8d5f5", "#fbf7ef", "#f7b5a0", "#a8e0ef", "#fff1c9", "#d8f0d0" };
+                wall = new Material[wallCols.Length];
+                for (int i = 0; i < wallCols.Length; i++) wall[i] = Lit("Wall" + i, Hex(wallCols[i]), 0.25f, 0f);
+                windowLit = Lit("WindowLit", Hex("#1b252e"), 0.9f, 0.2f, Hex("#ffd39a"));
+                windowDark = Lit("WindowDark", Hex("#16202a"), 0.92f, 0.4f);
                 string[] carCols = { "#2aa7a3", "#ff7a66", "#f2f0ea", "#1b1c20", "#b9bec6", "#f2c14e", "#7a1f2b", "#22345e", "#5c6b48" };
                 trafficPaint = new Material[carCols.Length];
                 for (int i = 0; i < carCols.Length; i++) trafficPaint[i] = Lit("TrafficPaint" + i, Hex(carCols[i]), 0.8f, 0.4f);
@@ -295,6 +301,7 @@ namespace NeonCoast.EditorTools
                 Surface(sand, sandC, sandN, new Vector2(0.3f, 0.3f), Color.white, 1f);
                 // art deco plaster on the pastel buildings (cube faces are 0..1, so tile a few times)
                 foreach (var d in deco) Detail(d, plaD, plaN, new Vector2(3f, 3f), 0.6f);
+                foreach (var wl in wall) Detail(wl, plaD, plaN, new Vector2(6f, 6f), 0.6f);
                 foreach (var t in trim) Detail(t, plaD, plaN, new Vector2(4f, 1f), 0.5f);
                 Detail(stone, plaD, plaN, new Vector2(3f, 2f), 0.8f);
                 foreach (var mat in new[] { road, junction, slab, walk, sand, stone }) EditorUtility.SetDirty(mat);
@@ -527,6 +534,14 @@ namespace NeonCoast.EditorTools
 
         static void Palm(Transform parent, Mats m, Vector3 p)
         {
+            var kp = Kit(rng.NextDouble() < 0.35 ? "Props/PalmTall" : "Props/Palm", Vector3.forward);
+            if (kp != null)
+            {
+                float ks = R(0.85f, 1.15f);
+                PlaceKit(kp, parent, "Palm", p, Quaternion.Euler(0, R(0, 360), 0), Vector3.one * ks,
+                         slot => KitMat(m, slot, m.trunk, m.trunk, m.neon[0], m.neon[0], m.awning[0]), false);
+                return;
+            }
             float s = R(0.85f, 1.25f);
             var t = new GameObject("Palm").transform; t.SetParent(parent, false);
             t.localPosition = p; t.localRotation = Quaternion.Euler(R(-4, 4), R(0, 360), R(-4, 4)); t.localScale = Vector3.one * s;
@@ -780,7 +795,7 @@ namespace NeonCoast.EditorTools
             var mgr = new GameObject("Prototype managers");
             var world = mgr.AddComponent<WorldTime>();
             world.sun = sun; world.skybox = m.skybox; world.roadMaterials = new[] { m.road, m.junction, m.slab, m.walk };
-            world.neonMaterials = m.neon; var wins = new List<Material>(m.deco); wins.AddRange(m.tower); wins.Add(m.storefront); world.windowMaterials = wins.ToArray();
+            world.neonMaterials = m.neon; var wins = new List<Material>(m.deco); wins.AddRange(m.tower); wins.Add(m.storefront); wins.Add(m.windowLit); world.windowMaterials = wins.ToArray();
             world.lampMaterial = m.lamp; world.headlightMaterial = m.head; world.tailLightMaterial = m.brakeOff; world.volume = vol; world.rain = ps; world.probe = probe; world.follow = car.transform;
             world.lampPositions = lamps.ToArray();
             var q = mgr.AddComponent<QualityPresets>(); q.sun = sun; q.cam = rig.GetComponent<Camera>(); q.world = world;

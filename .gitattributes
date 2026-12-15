@@ -23,3 +23,5 @@
 # Small CC0 textures stored in plain git (this repo's cloud editor cannot reach the LFS server)
 Assets/NeonCoast/Textures/CC0/*.jpg !filter !diff !merge -text
 Assets/NeonCoast/Models/Cars/*.fbx !filter !diff !merge -text
+# Blender city kit stored in plain git (LFS host unreachable from CI authoring env)
+Assets/NeonCoast/Models/City/**/*.fbx !filter !diff !merge -text
