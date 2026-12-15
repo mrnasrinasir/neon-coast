@@ -292,7 +292,7 @@ namespace NeonCoast.EditorTools
             var chunks = new Dictionary<Vector2Int, Transform>();
             var chunkParent = new GameObject("Chunks").transform; chunkParent.SetParent(staticRoot, false);
             var movable = new List<Transform>();
-            foreach (var name in new[] { "Buildings", "Palms", "Street lights" })
+            foreach (var name in new[] { "Buildings", "Palms", "Street lights", "Highway" })
             {
                 var c = staticRoot.Find(name);
                 if (c) foreach (Transform t in c) movable.Add(t);

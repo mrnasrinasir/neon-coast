@@ -12,10 +12,11 @@ namespace NeonCoast
         public CarController car;
         public TrafficSystem roads;          // source of the loop centre line and grid streets
         public float roadHalfWidth = 8f;
+        public Vector3[] highway;            // the Coast Highway centre line (open)
 
         public static bool Open { get; private set; }
 
-        const int TexSize = 512;
+        int texW = 512, texH = 512;
         Texture2D tex, white;
         Rect world;                          // world x/z bounds covered by the map texture
         bool hasWaypoint;
@@ -29,11 +30,14 @@ namespace NeonCoast
             ("OCEANFRONT", new Vector2(40f, -150f)),
             ("NEON DISTRICT", new Vector2(300f, 450f)),
             ("DOWNTOWN", new Vector2(380f, -150f)),
+            ("COAST HIGHWAY", new Vector2(260f, 1750f)),
+            ("PALM COUNTRY", new Vector2(980f, -700f)),
         };
 
         static readonly Color Land = new Color(0.16f, 0.12f, 0.24f), Sea = new Color(0.06f, 0.2f, 0.27f),
                               Road = new Color(0.95f, 0.85f, 0.95f), Street = new Color(0.62f, 0.55f, 0.72f),
-                              Pink = new Color(1f, 0.3f, 0.75f), Teal = new Color(0.3f, 1f, 0.95f);
+                              Pink = new Color(1f, 0.3f, 0.75f), Teal = new Color(0.3f, 1f, 0.95f),
+                              Sand = new Color(0.85f, 0.7f, 0.55f), Highway = new Color(1f, 0.72f, 0.45f);
 
         void Start()
         {
@@ -48,44 +52,25 @@ namespace NeonCoast
         void BuildTexture()
         {
             var path = roads ? roads.path : null;
-            Vector2 lo = new Vector2(-100f, -800f), hi = new Vector2(700f, 800f);
-            if (path != null && path.Length > 0)
-            {
-                lo = new Vector2(float.MaxValue, float.MaxValue); hi = new Vector2(float.MinValue, float.MinValue);
-                foreach (var p in path) { lo = Vector2.Min(lo, new Vector2(p.x, p.z)); hi = Vector2.Max(hi, new Vector2(p.x, p.z)); }
-            }
-            Vector2 size = hi - lo; float side = Mathf.Max(size.x, size.y) + 160f;
-            Vector2 c = (lo + hi) * 0.5f;
-            world = new Rect(c.x - side / 2f, c.y - side / 2f, side, side);
+            Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = new Vector2(float.MinValue, float.MinValue);
+            void Grow(Vector3[] pts) { if (pts != null) foreach (var p in pts) { lo = Vector2.Min(lo, new Vector2(p.x, p.z)); hi = Vector2.Max(hi, new Vector2(p.x, p.z)); } }
+            Grow(path); Grow(highway);
+            if (lo.x > hi.x) { lo = new Vector2(-100f, -900f); hi = new Vector2(700f, 900f); }
+            lo -= new Vector2(220f, 150f); hi += new Vector2(150f, 150f);   // room for the beach and sea on the west
+            world = Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y);
+            texW = 512; texH = Mathf.Clamp(Mathf.RoundToInt(512f * world.height / world.width), 256, 2048);
 
-            tex = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            var px = new Color[TexSize * TexSize];
-            for (int i = 0; i < px.Length; i++) px[i] = Sea;
-
-            // land = inside the loop (even-odd test against the centre line), plus a margin for the road
-            if (path != null && path.Length > 2)
+            tex = new Texture2D(texW, texH, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color[texW * texH];
+            // land east of the beach, sand strip, sea to the west (matches the scene layout)
+            for (int x = 0; x < texW; x++)
             {
-                // scanline fill: crossings of each texel row with the loop outline, filled in pairs
-                var xs = new System.Collections.Generic.List<float>();
-                for (int y = 0; y < TexSize; y++)
-                {
-                    float wz = ToWorld(0, y).y; xs.Clear();
-                    for (int i = 0, j = path.Length - 1; i < path.Length; j = i++)
-                    {
-                        Vector3 a = path[i], b = path[j];
-                        if ((a.z > wz) != (b.z > wz)) xs.Add((b.x - a.x) * (wz - a.z) / (b.z - a.z) + a.x);
-                    }
-                    xs.Sort();
-                    for (int k = 0; k + 1 < xs.Count; k += 2)
-                    {
-                        int x0 = Mathf.Max(0, Mathf.CeilToInt(ToTex(new Vector2(xs[k], wz)).x - 0.5f));
-                        int x1 = Mathf.Min(TexSize - 1, Mathf.FloorToInt(ToTex(new Vector2(xs[k + 1], wz)).x - 0.5f));
-                        for (int x = x0; x <= x1; x++) px[y * TexSize + x] = Land;
-                    }
-                }
+                float wx = ToWorld(x, 0).x;
+                Color col = wx > -12f ? Land : wx > -62f ? Sand : Sea;
+                for (int y = 0; y < texH; y++) px[y * texW + x] = col;
             }
 
-            float mpp = side / TexSize;   // metres per pixel
+            float mpp = world.width / texW;   // metres per pixel
             if (roads && roads.gridX != null)
             {
                 for (int i = 0; i < roads.gridX.Length; i++)
@@ -93,6 +78,9 @@ namespace NeonCoast
                 for (int j = 0; j < roads.gridZ.Length; j++)
                     Line(px, new Vector2(roads.gridZMin[j] - 12f, roads.gridZ[j]), new Vector2(roads.gridZMax[j] + 12f, roads.gridZ[j]), roads.gridZWidth[j] * 0.5f / mpp + 0.5f, Street);
             }
+            if (highway != null)
+                for (int i = 0; i + 1 < highway.Length; i++)
+                    Line(px, new Vector2(highway[i].x, highway[i].z), new Vector2(highway[i + 1].x, highway[i + 1].z), roadHalfWidth / mpp + 1f, Highway);
             if (path != null)
                 for (int i = 0; i < path.Length; i++)
                 {
@@ -102,14 +90,14 @@ namespace NeonCoast
             tex.SetPixels(px); tex.Apply(false, true);
         }
 
-        Vector2 ToWorld(float x, float y) => new Vector2(world.xMin + (x + 0.5f) / TexSize * world.width, world.yMin + (y + 0.5f) / TexSize * world.height);
-        Vector2 ToTex(Vector2 w) => new Vector2((w.x - world.xMin) / world.width * TexSize, (w.y - world.yMin) / world.height * TexSize);
+        Vector2 ToWorld(float x, float y) => new Vector2(world.xMin + (x + 0.5f) / texW * world.width, world.yMin + (y + 0.5f) / texH * world.height);
+        Vector2 ToTex(Vector2 w) => new Vector2((w.x - world.xMin) / world.width * texW, (w.y - world.yMin) / world.height * texH);
 
         void Line(Color[] px, Vector2 wa, Vector2 wb, float radius, Color col)
         {
             Vector2 a = ToTex(wa), b = ToTex(wb);
-            int x0 = Mathf.Max(0, (int)(Mathf.Min(a.x, b.x) - radius - 1)), x1 = Mathf.Min(TexSize - 1, (int)(Mathf.Max(a.x, b.x) + radius + 1));
-            int y0 = Mathf.Max(0, (int)(Mathf.Min(a.y, b.y) - radius - 1)), y1 = Mathf.Min(TexSize - 1, (int)(Mathf.Max(a.y, b.y) + radius + 1));
+            int x0 = Mathf.Max(0, (int)(Mathf.Min(a.x, b.x) - radius - 1)), x1 = Mathf.Min(texW - 1, (int)(Mathf.Max(a.x, b.x) + radius + 1));
+            int y0 = Mathf.Max(0, (int)(Mathf.Min(a.y, b.y) - radius - 1)), y1 = Mathf.Min(texH - 1, (int)(Mathf.Max(a.y, b.y) + radius + 1));
             Vector2 ab = b - a; float len2 = Mathf.Max(1e-4f, ab.sqrMagnitude);
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++)
@@ -117,8 +105,8 @@ namespace NeonCoast
                     Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
                     float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
                     float d = (a + ab * t - p).magnitude;
-                    if (d <= radius) px[y * TexSize + x] = col;
-                    else if (d <= radius + 1f) px[y * TexSize + x] = Color.Lerp(col, px[y * TexSize + x], d - radius);
+                    if (d <= radius) px[y * texW + x] = col;
+                    else if (d <= radius + 1f) px[y * texW + x] = Color.Lerp(col, px[y * texW + x], d - radius);
                 }
         }
 
@@ -214,14 +202,15 @@ namespace NeonCoast
 
             if (Open)
             {
-                float size = Mathf.Min(w * 0.94f, h * 0.8f);
-                fullRect = new Rect((w - size) * 0.5f, (h - size) * 0.5f + h * 0.03f, size, size);
+                float aspect = world.width / world.height;
+                float fh = Mathf.Min(h * 0.82f, w * 0.94f / aspect), fw = fh * aspect;
+                fullRect = new Rect((w - fw) * 0.5f, (h - fh) * 0.5f + h * 0.03f, fw, fh);
                 GUI.color = new Color(0f, 0f, 0f, 0.7f); GUI.DrawTexture(new Rect(0, 0, w, h), white); GUI.color = Color.white;
                 GUI.DrawTexture(fullRect, tex);
                 foreach (var dname in Districts) GUI.Label(Centered(MapFull(fullRect, dname.pos), 240, 30), dname.name, label);
                 if (hasWaypoint) Marker(MapFull(fullRect, new Vector2(waypoint.x, waypoint.z)), s * 0.03f, Pink);
                 Arrow(MapFull(fullRect, new Vector2(cp.x, cp.z)), heading, s * 0.03f, Teal);
-                GUI.Label(new Rect(fullRect.x, fullRect.y - 34, fullRect.width, 30),
+                GUI.Label(new Rect(0f, fullRect.y - 34, w, 30),
                     hasWaypoint ? "Tap the map to move the waypoint, tap it again to clear.  M or Map to close" : "Tap the map to set a waypoint.  M or Map to close", title);
                 return;
             }
@@ -230,9 +219,9 @@ namespace NeonCoast
             float mm = Mathf.Clamp(s * 0.28f, 150f, 300f);
             float top = TouchControls.Active ? Mathf.Max(8f, h * 0.02f) + Mathf.Max(44f, s * 0.08f) + 10f : 84f;
             var r = new Rect(12f, top, mm, mm);
-            float span = 360f / world.width;   // fraction of the texture shown
+            float su = 380f / world.width, sv = 380f / world.height;   // fraction of the texture shown
             Vector2 c = new Vector2((cp.x - world.xMin) / world.width, (cp.z - world.yMin) / world.height);
-            var uv = new Rect(c.x - span / 2f, c.y - span / 2f, span, span);
+            var uv = new Rect(c.x - su / 2f, c.y - sv / 2f, su, sv);
             GUI.color = new Color(1f, 1f, 1f, 0.9f);
             GUI.DrawTextureWithTexCoords(r, tex, uv);
             GUI.color = Color.white;

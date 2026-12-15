@@ -51,11 +51,13 @@ namespace NeonCoast.EditorTools
             staticRoot = new GameObject("City (static)").transform;
 
             BuildRoadSamples();
+            BuildHighwaySamples();
             var mats = new Mats();
             BuildGroundAndRoad(mats);
             BuildBeach(mats);
             BuildLandmarks(mats);
             BuildGrid(mats);
+            BuildHighway(mats);
             BuildBuildings(mats);
             BuildPalms(mats);
             BuildStreetLights(mats);
@@ -451,7 +453,7 @@ namespace NeonCoast.EditorTools
         // ---------- world ----------
         static void BuildGroundAndRoad(Mats m)
         {
-            Cube("Ground", staticRoot, new Vector3(1600 - 12, -0.5f, 0), new Vector3(3200, 1, 6000), m.ground, true);
+            Cube("Ground", staticRoot, new Vector3(1300 - 12, -0.5f, 0), new Vector3(2600, 1, 6400), m.ground, true);
             MeshObject("Road", Ribbon("Road", -RoadW / 2, RoadW / 2, 0.03f), m.road, staticRoot);
             MeshObject("SidewalkLeft", Ribbon("SidewalkL", -RoadW / 2 - Walk, -RoadW / 2, 0.12f), m.walk, staticRoot);
             MeshObject("SidewalkRight", Ribbon("SidewalkR", RoadW / 2, RoadW / 2 + Walk, 0.12f), m.walk, staticRoot);
@@ -459,12 +461,12 @@ namespace NeonCoast.EditorTools
 
         static void BuildBeach(Mats m)
         {
-            WorldUV(Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6000), m.sand, true));
-            Cube("Ocean", staticRoot, new Vector3(-3060, -0.7f, 0), new Vector3(6000, 1, 8000), m.ocean, false);
-            Cube("SeaWall", staticRoot, new Vector3(-58, 1, 0), new Vector3(2, 4, 6000), m.sand, true).GetComponent<Renderer>().enabled = false;
-            Cube("NorthBound", staticRoot, new Vector3(1500, 2, 1400), new Vector3(3200, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;
-            Cube("SouthBound", staticRoot, new Vector3(1500, 2, -1400), new Vector3(3200, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;
-            Cube("EastBound", staticRoot, new Vector3(1100, 2, 0), new Vector3(2, 6, 2800), m.ground, true).GetComponent<Renderer>().enabled = false;
+            WorldUV(Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6400), m.sand, true));
+            Cube("Ocean", staticRoot, new Vector3(-3060, -0.7f, 0), new Vector3(6000, 1, 10000), m.ocean, false);
+            Cube("SeaWall", staticRoot, new Vector3(-58, 1, 0), new Vector3(2, 4, 6400), m.sand, true).GetComponent<Renderer>().enabled = false;
+            Cube("NorthBound", staticRoot, new Vector3(600, 2, 2600), new Vector3(1400, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;
+            Cube("SouthBound", staticRoot, new Vector3(600, 2, -2000), new Vector3(1400, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;
+            Cube("EastBound", staticRoot, new Vector3(1250, 2, 300), new Vector3(2, 6, 4600), m.ground, true).GetComponent<Renderer>().enabled = false;
             // rope-and-post promenade fence
             var fence = new GameObject("Promenade fence").transform; fence.SetParent(staticRoot, false);
             for (float z = -640; z <= 640; z += 6f) Cube("Post", fence, new Vector3(-12.6f, 0.5f, z), new Vector3(0.18f, 1f, 0.18f), m.pier, false);
@@ -832,7 +834,7 @@ namespace NeonCoast.EditorTools
             traffic.carTemplates = TrafficTemplates(m, mgr.transform); traffic.templatePaint = m.paint;
             BakeGridTraffic(m, traffic);
             // step 9: minimap, full map and waypoint
-            var map = mgr.AddComponent<MapHud>(); map.car = car; map.roads = traffic; map.roadHalfWidth = RoadW / 2f;
+            var map = mgr.AddComponent<MapHud>(); map.car = car; map.roads = traffic; map.roadHalfWidth = RoadW / 2f; map.highway = HighwayPath();
             q.traffic = traffic;
         }
     }
