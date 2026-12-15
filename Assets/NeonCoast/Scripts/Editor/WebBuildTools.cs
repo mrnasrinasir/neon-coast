@@ -56,6 +56,7 @@ namespace NeonCoast.EditorTools
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true; // runs from any static host without server headers
             PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Embedded;   // readable function names in crash stacks (diagnosing an iOS startup crash)
             PlayerSettings.productName = "Neon Coast prototype";
         }
 

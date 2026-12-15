@@ -67,6 +67,18 @@ jobs:
           # The scene is generated from code (Neon Coast > Build Prototype Scene); rebuild it so builder changes ship.
           customParameters: -regenerateScene
 
+      # Startup smoke test: load the build in headless Chrome twice (normal stack, then a small stack
+      # like mobile Safari's) and print the console, so loading crashes show up in the CI log.
+      - name: Smoke test in headless Chrome
+        if: env.HAS_LICENSE == 'true'
+        continue-on-error: true
+        run: |
+          cd Tools/CI && npm init -y >/dev/null && npm i playwright-core@1 >/dev/null 2>&1
+          (cd "$GITHUB_WORKSPACE/build/WebGL/WebGL" && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          echo "=== normal stack ==="; timeout 150 node smoke.mjs http://localhost:8765/ 70 || true
+          echo "=== small stack ==="; timeout 150 node smoke.mjs http://localhost:8765/ 70 --js-flags=--stack-size=250 || true
+
       - uses: actions/upload-pages-artifact@v3
         if: env.HAS_LICENSE == 'true'
         with:
