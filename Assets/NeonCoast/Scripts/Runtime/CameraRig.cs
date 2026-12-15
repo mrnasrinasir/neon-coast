@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace NeonCoast
 {
-    /// Exterior chase camera and interior cockpit camera. C or gamepad Y switches.
+    /// Close chase (default), far chase and interior cockpit cameras. C, gamepad Y or the Camera button cycles them.
     /// Look around: drag with the mouse (either button), the gamepad right stick, or a finger on
     /// empty screen. After a moment without input the view eases back behind the car.
     [RequireComponent(typeof(Camera))]
@@ -13,13 +13,14 @@ namespace NeonCoast
         public Transform cockpitAnchor;
         public GameObject interiorParts;
         public bool cockpit;
+        public bool far;          // far chase instead of the close third-person view
 
         Camera cam;
         float camYaw;
         float lookYaw, lookPitch, idle = 99f;   // orbit offset from the default view, seconds since last look input
         const float ReturnDelay = 1.2f;
 
-        public string ModeName => cockpit ? "Interior" : "Chase";
+        public string ModeName => cockpit ? "Interior" : far ? "Far" : "Close";
 
         void Start()
         {
@@ -31,7 +32,7 @@ namespace NeonCoast
 
         void LateUpdate()
         {
-            if (DriveInput.Pressed(Key.C, g => g.buttonNorth)) { cockpit = !cockpit; Apply(); }
+            if (DriveInput.Pressed(Key.C, g => g.buttonNorth)) { if (cockpit) { cockpit = false; far = false; } else if (far) cockpit = true; else far = true; Apply(); }
             float dt = Time.deltaTime;
             float spd = Mathf.Abs(car.Speed);
             ReadLook(dt);
@@ -48,9 +49,10 @@ namespace NeonCoast
             lookPitch = Mathf.Clamp(lookPitch, -12f, 55f);
             var yaw = Quaternion.Euler(0f, camYaw, 0f);
             var orbit = Quaternion.Euler(0f, camYaw + lookYaw, 0f) * Quaternion.Euler(lookPitch, 0f, 0f);
-            float back = 7f + spd * 0.04f;
+            float back = (far ? 7f : 4.4f) + spd * (far ? 0.04f : 0.025f);
+            float rise = far ? 1.1f : 0.55f;
             Vector3 pivot = car.transform.position + Vector3.up * 1.1f;
-            Vector3 want = pivot + orbit * new Vector3(0f, 1.1f, -back);
+            Vector3 want = pivot + orbit * new Vector3(0f, rise, -back);
             if (want.y < car.transform.position.y + 0.4f) want.y = car.transform.position.y + 0.4f; // stay above the road
             // follow tightly while orbiting so the drag feels direct, softly while chasing
             float follow = idle < ReturnDelay ? 20f : 5f;

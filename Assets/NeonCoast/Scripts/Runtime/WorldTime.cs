@@ -84,7 +84,7 @@ namespace NeonCoast
                 go.transform.SetParent(transform);
                 var l = go.AddComponent<Light>();
                 l.type = LightType.Point;
-                l.range = 28f;
+                l.range = 42f;   // wide warm pools under the lamps
                 l.color = new Color(1f, 0.72f, 0.45f);
                 l.shadows = LightShadows.None;
                 lampPool.Add(l);
@@ -227,7 +227,7 @@ namespace NeonCoast
                 var l = lampPool[i];
                 bool on = LampLightsEnabled && k > 0.05f && i < nearest.Count;
                 l.enabled = on;
-                if (on) { l.transform.position = nearest[i].p + Vector3.down * 0.4f; l.intensity = k * 10f; }
+                if (on) { l.transform.position = nearest[i].p + Vector3.down * 0.4f; l.intensity = k * 20f; }
             }
         }
 

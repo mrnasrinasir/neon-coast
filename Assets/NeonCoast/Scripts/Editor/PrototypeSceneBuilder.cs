@@ -156,16 +156,16 @@ namespace NeonCoast.EditorTools
                 trunk = Lit("PalmTrunk", Hex("#7a5a3f"), 0.1f, 0f);
                 frond = Lit("PalmFrond", Hex("#3d7a35"), 0.15f, 0f); frond.SetFloat("_Cull", 0f); frond.doubleSidedGI = true;
                 pole = Lit("Pole", Hex("#3b3f46"), 0.4f, 0.6f);
-                lamp = Lit("LampHead", Hex("#222222"), 0.5f, 0f, Hex("#ffc27a"));
+                lamp = Glow("LampHead", Hex("#ffc27a") * 1.6f);
                 white = Lit("WhitePaint", Hex("#f4f1ea"), 0.4f, 0f);
                 glass = Lit("CarGlass", Hex("#0b1218"), 0.95f, 0.3f);
                 tyre = Lit("Tyre", Hex("#151515"), 0.15f, 0f);
                 rim = Lit("Rim", Hex("#b9bcc2"), 0.75f, 0.9f);
                 darkTrim = Lit("Trim", Hex("#1e1f22"), 0.35f, 0.2f);
                 paint = Lit("CarPaint", Hex("#0e8c94"), 0.82f, 0.55f);
-                brakeOff = Lit("TailLight", Hex("#3a0505"), 0.7f, 0f, Hex("#ff1a1a") * 0.6f);
-                brakeOn = Lit("TailLightBrake", Hex("#3a0505"), 0.7f, 0f, Hex("#ff1a1a") * 4f);
-                head = Lit("Headlight", Hex("#ffffff"), 0.9f, 0f, Hex("#fff2d6") * 1.5f);
+                brakeOff = Glow("TailLight", Hex("#ff1a1a") * 1.2f);   // unlit: tail lamps always read at night
+                brakeOn = Glow("TailLightBrake", Hex("#ff2a2a") * 6f);
+                head = Glow("Headlight", Hex("#fff2d6") * 1.5f);
                 interior = Lit("Interior", Hex("#202124"), 0.25f, 0f); interior.SetFloat("_Cull", 0f);
                 pier = Lit("Pier", Hex("#9b7b5c"), 0.15f, 0f);
                 wheelFrame = Lit("FerrisFrame", Hex("#f2f2f2"), 0.5f, 0.5f); wheelFrame.SetFloat("_Cull", 0f);
@@ -732,7 +732,7 @@ namespace NeonCoast.EditorTools
             var lights = new List<Light>();
             var hl = new GameObject("Headlights").AddComponent<Light>();
             hl.transform.SetParent(body, false); hl.transform.localPosition = new Vector3(0, 0.6f, 2.3f); hl.transform.localRotation = Quaternion.Euler(6, 0, 0);
-            hl.type = LightType.Spot; hl.spotAngle = 70; hl.innerSpotAngle = 35; hl.range = 90; hl.intensity = 30; hl.color = new Color(1f, 0.95f, 0.85f);
+            hl.type = LightType.Spot; hl.spotAngle = 85; hl.innerSpotAngle = 45; hl.range = 120; hl.intensity = 70; hl.color = new Color(1f, 0.95f, 0.85f);
             lights.Add(hl);
 
             ctrl.body = body; ctrl.wheels = wheels.ToArray(); ctrl.frontWheelPivots = pivots.ToArray();
