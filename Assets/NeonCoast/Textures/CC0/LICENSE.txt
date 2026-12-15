@@ -1,11 +1,17 @@
-CC0 (public domain) assets, downloaded by Nasri on 14 Dec 2026 and adapted for Neon Coast.
+CC0 (public domain) assets, adapted for Neon Coast.
 
+Downloaded by Nasri on 14 Dec 2026:
 - Sky_PinkSunrise.jpg: from Poly Haven "pink_sunrise" (2K, tonemapped JPEG). Edited: terrain removed
   above the horizon, lower half replaced by haze, rotated so the sun sits over the ocean.
-- Plaster_*: ambientCG Concrete034 (1K JPG).
-- Aggregate_*: ambientCG Concrete049 (1K JPG).
-- Asphalt_*: ambientCG Road012A (1K JPG).
+- Aggregate_*: ambientCG Concrete049 (1K JPG). Fallback only.
 - Sand_*: ambientCG Ground054 (1K JPG).
+
+Downloaded by Claude on 15 Dec 2026 from Poly Haven (1K JPG; normal maps are the OpenGL "nor_gl" maps):
+- Asphalt_*: Poly Haven "asphalt_02" by Rob Tuytel (replaces ambientCG Road012A).
+- Plaster_*: Poly Haven "white_stucco_02" by Dimitrios Savva (replaces ambientCG Concrete034).
+- Paving_*: Poly Haven "concrete_pavement" by Charlotte Baglioni. Paving_Normal resized to 512.
+- Grass_*: Poly Haven "sparse_grass" by Amal Kumar. Grass_Normal resized to 512.
+- Wood_*: Poly Haven "weathered_planks" by Dario Barresi and Dimitrios Savva.
 
 *_Detail.jpg are greyscale detail maps (mid-grey = no change) derived from the colour maps.
 Poly Haven and ambientCG assets are licensed CC0 1.0: https://polyhaven.com/license, https://docs.ambientcg.com/license/

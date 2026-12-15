@@ -62,6 +62,7 @@ namespace NeonCoast.EditorTools
             BuildBuildings(mats);
             BuildPalms(mats);
             BuildStreetLights(mats);
+            ApplyWorldUVs(mats);
             Chunkify();
             var car = BuildCar(mats, out var rig);
             BuildLightingAndManagers(mats, car, rig);
@@ -247,7 +248,8 @@ namespace NeonCoast.EditorTools
             const string Cc0Dir = Root + "/Textures/CC0/";
 
             /// Loads a texture from the CC0 folder and sets its import settings. Null if the file is missing.
-            public static Texture2D Cc0(string name, TexKind kind)
+            /// maxSize caps the imported size (smaller = less download and GPU memory, e.g. 512 for subtle normal maps).
+            public static Texture2D Cc0(string name, TexKind kind, int maxSize = 1024)
             {
                 string p = Cc0Dir + name + ".jpg";
                 var imp = AssetImporter.GetAtPath(p) as TextureImporter;
@@ -258,7 +260,7 @@ namespace NeonCoast.EditorTools
                 Set(imp.sRGBTexture, kind == TexKind.Color || kind == TexKind.Sky, v => imp.sRGBTexture = v);
                 Set(imp.mipmapEnabled, kind != TexKind.Sky, v => imp.mipmapEnabled = v);
                 Set(imp.wrapMode, kind == TexKind.Sky ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, v => imp.wrapMode = v);
-                Set(imp.maxTextureSize, kind == TexKind.Sky ? 2048 : 1024, v => imp.maxTextureSize = v);
+                Set(imp.maxTextureSize, kind == TexKind.Sky ? 2048 : maxSize, v => imp.maxTextureSize = v);
                 Set(imp.anisoLevel, kind == TexKind.Sky ? 1 : 8, v => imp.anisoLevel = v);
                 if (kind == TexKind.Sky) Set(imp.wrapModeU, TextureWrapMode.Repeat, v => imp.wrapModeU = v);
                 if (dirty) imp.SaveAndReimport();
@@ -287,6 +289,7 @@ namespace NeonCoast.EditorTools
 
             void ApplySurfaceTextures()
             {
+                // see Assets/NeonCoast/Textures/CC0/LICENSE.txt for sources (Poly Haven / ambientCG, CC0)
                 var aggC = Cc0("Aggregate_Color", TexKind.Color);
                 var aggN = Cc0("Aggregate_Normal", TexKind.Normal);
                 var aggD = Cc0("Aggregate_Detail", TexKind.Detail);
@@ -294,23 +297,44 @@ namespace NeonCoast.EditorTools
                 var plaN = Cc0("Plaster_Normal", TexKind.Normal);
                 var sandC = Cc0("Sand_Color", TexKind.Color);
                 var sandN = Cc0("Sand_Normal", TexKind.Normal);
+                var paveC = Cc0("Paving_Color", TexKind.Color);
+                var paveN = Cc0("Paving_Normal", TexKind.Normal, 512);
+                var grassC = Cc0("Grass_Color", TexKind.Color);
+                var grassN = Cc0("Grass_Normal", TexKind.Normal, 512);
+                var woodC = Cc0("Wood_Color", TexKind.Color);
+                var woodN = Cc0("Wood_Normal", TexKind.Normal);
 
-                // roads keep their painted markings; real asphalt adds grain and bumps (about 4 m tiles)
+                // roads keep their painted markings; real asphalt (Poly Haven asphalt_02, a 3 m sample) adds
+                // aggregate grain, patches and long cracks. Road UVs are 16 m per unit, so 5 tiles = 3.2 m.
                 var asD = Cc0("Asphalt_Detail", TexKind.Detail) ?? aggD;
                 var asN = Cc0("Asphalt_Normal", TexKind.Normal) ?? aggN;
-                Detail(road, asD, asN, new Vector2(4f, 4f), 1f);
+                Detail(road, asD, asN, new Vector2(5f, 5f), 1f);
                 Detail(junction, asD, asN, new Vector2(3f, 3f), 1f);
-                // pavements: world-scaled UVs in metres, so 0.33 = a tile every 3 m
-                Surface(slab, aggC, aggN, new Vector2(0.33f, 0.33f), new Color(1.15f, 1.1f, 1.05f), 0.7f);
-                Surface(walk, aggC, aggN, new Vector2(1.3f, 5.3f), Hex("#ffd9cf"), 0.7f);
+                // pavements: concrete slabs (Poly Haven concrete_pavement, 1.8 m sample).
+                // Block pavements use world UVs in metres: 0.55 = a texture every 1.8 m.
+                if (paveC)
+                {
+                    Surface(slab, paveC, paveN, new Vector2(0.55f, 0.55f), new Color(1.12f, 1.08f, 1.04f), 0.8f);
+                    // sidewalk ribbons: across 0..1 = 4 m, along 1 unit = 16 m; light coral wash for the 80s palette
+                    Surface(walk, paveC, paveN, new Vector2(2.2f, 8.9f), Hex("#ffe1d8") * 1.1f, 0.8f);
+                }
+                else
+                {
+                    Surface(slab, aggC, aggN, new Vector2(0.33f, 0.33f), new Color(1.15f, 1.1f, 1.05f), 0.7f);
+                    Surface(walk, aggC, aggN, new Vector2(1.3f, 5.3f), Hex("#ffd9cf"), 0.7f);
+                }
                 // beach sand, world-scaled UVs
                 Surface(sand, sandC, sandN, new Vector2(0.3f, 0.3f), Color.white, 1f);
-                // art deco plaster on the pastel buildings (cube faces are 0..1, so tile a few times)
+                // inland grass (Poly Haven sparse_grass, 2 m sample) on world UVs: a texture every 4 m, greened a little
+                Surface(ground, grassC, grassN, new Vector2(0.25f, 0.25f), new Color(0.9f, 1.08f, 0.78f), 0.8f);
+                // pier boards and fence posts (Poly Haven weathered_planks, 2 m sample)
+                Surface(pier, woodC, woodN, new Vector2(0.5f, 0.5f), new Color(1.05f, 1f, 0.95f), 1f);
+                // stucco on the pastel buildings (Poly Haven white_stucco_02); cube faces are 0..1, so tile a few times
                 foreach (var d in deco) Detail(d, plaD, plaN, new Vector2(3f, 3f), 0.6f);
                 foreach (var wl in wall) Detail(wl, plaD, plaN, new Vector2(6f, 6f), 0.6f);
                 foreach (var t in trim) Detail(t, plaD, plaN, new Vector2(4f, 1f), 0.5f);
                 Detail(stone, plaD, plaN, new Vector2(3f, 2f), 0.8f);
-                foreach (var mat in new[] { road, junction, slab, walk, sand, stone }) EditorUtility.SetDirty(mat);
+                foreach (var mat in new[] { road, junction, slab, walk, sand, stone, ground, pier }) EditorUtility.SetDirty(mat);
             }
 
             static Material Lit(string name, Color baseColor, float smooth, float metal, Color? emission = null)
