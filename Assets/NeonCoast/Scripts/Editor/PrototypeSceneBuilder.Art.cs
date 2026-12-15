@@ -407,6 +407,7 @@ namespace NeonCoast.EditorTools
                 {
                     var slots = new string[slotMats.Length];
                     for (int i = 0; i < slots.Length; i++) slots[i] = slotMats[i] ? slotMats[i].name.Split(' ')[0].Split('.')[0] : "";
+                    Debug.Log($"[NeonCoast] kit {relPath}: slots {string.Join(",", slots)}");
                     piece = new KitPiece { mesh = mesh, slots = slots, bounds = mesh.bounds };
                 }
                 Object.DestroyImmediate(holder);
@@ -430,9 +431,15 @@ namespace NeonCoast.EditorTools
         }
 
         /// Default slot -> game material mapping; per-building colours are passed in.
+        static readonly string[] SlotKeys = { "WindowLit", "WindowDark", "NeonB", "Neon", "Awning", "Accent", "Wall", "Trim", "Glass", "Metal", "Roof", "Board", "Trunk", "Frond" };
+
         static Material KitMat(Mats m, string slot, Material wall, Material accent, Material neonA, Material neonB, Material awning)
         {
-            switch (slot)
+            // tolerate importer naming such as "Sign_BAR-Neon" or "NeonB (Instance)"
+            string s = slot ?? "";
+            foreach (var key in SlotKeys)
+                if (s.IndexOf(key, System.StringComparison.OrdinalIgnoreCase) >= 0) { s = key; break; }
+            switch (s)
             {
                 case "Wall": return wall;
                 case "Trim": return m.trim[0];
