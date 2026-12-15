@@ -464,7 +464,9 @@ namespace NeonCoast.EditorTools
         {
             WorldUV(Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6400), m.sand, true));
             Cube("Ocean", staticRoot, new Vector3(-3060, -0.7f, 0), new Vector3(6000, 1, 10000), m.ocean, false);
-            Cube("SeaWall", staticRoot, new Vector3(-58, 1, 0), new Vector3(2, 4, 6400), m.sand, true).GetComponent<Renderer>().enabled = false;
+            // invisible sea wall along the water's edge, open where the pier (z 687..713) leads out to sea
+            Cube("SeaWall", staticRoot, new Vector3(-58, 1, (-3200f + 686f) / 2f), new Vector3(2, 4, 686f + 3200f), m.sand, true).GetComponent<Renderer>().enabled = false;
+            Cube("SeaWall", staticRoot, new Vector3(-58, 1, (714f + 3200f) / 2f), new Vector3(2, 4, 3200f - 714f), m.sand, true).GetComponent<Renderer>().enabled = false;
             Cube("NorthBound", staticRoot, new Vector3(600, 2, 2600), new Vector3(1400, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;
             Cube("SouthBound", staticRoot, new Vector3(600, 2, -2000), new Vector3(1400, 6, 2), m.ground, true).GetComponent<Renderer>().enabled = false;
             Cube("EastBound", staticRoot, new Vector3(1250, 2, 300), new Vector3(2, 6, 4600), m.ground, true).GetComponent<Renderer>().enabled = false;
@@ -628,9 +630,20 @@ namespace NeonCoast.EditorTools
             // Pier with an observation wheel, north end of the oceanfront.
             var pier = new GameObject("Landmark: pier wheel").transform; pier.SetParent(staticRoot, false);
             pier.localPosition = new Vector3(-110, 0, 700);
-            Cube("Deck", pier, new Vector3(30, 0.4f, 0), new Vector3(120, 0.6f, 26), m.pier, false);
-            Cube("LegA", pier, new Vector3(0, 11, -2.5f), new Vector3(1.2f, 22, 1.2f), m.wheelFrame, false).transform.localRotation = Quaternion.Euler(10, 0, 0);
-            Cube("LegB", pier, new Vector3(0, 11, 2.5f), new Vector3(1.2f, 22, 1.2f), m.wheelFrame, false).transform.localRotation = Quaternion.Euler(-10, 0, 0);
+            Cube("Deck", pier, new Vector3(30, 0.4f, 0), new Vector3(120, 0.6f, 26), m.pier, true);   // drivable
+            // ramp up from the beach at the landward end, low rails so cars stay on the deck
+            var ramp = Cube("Ramp", pier, new Vector3(94f, 0.22f, 0), new Vector3(8.6f, 0.3f, 22f), m.pier, true);
+            ramp.transform.localRotation = Quaternion.Euler(0, 0, -4.6f);   // high end meets the deck
+            foreach (int sz in new[] { -1, 1 })
+            {
+                Cube("Rail", pier, new Vector3(30, 1.2f, sz * 12.8f), new Vector3(120, 0.12f, 0.12f), m.white, false);
+                for (float x = -28; x <= 88; x += 6f) Cube("RailPost", pier, new Vector3(x, 0.95f, sz * 12.8f), new Vector3(0.12f, 0.6f, 0.12f), m.white, false);
+                Cube("RailCollider", pier, new Vector3(30, 1.5f, sz * 13.1f), new Vector3(120, 2.2f, 0.4f), m.white, true).GetComponent<Renderer>().enabled = false;
+            }
+            Cube("EndRail", pier, new Vector3(-30f, 1.2f, 0), new Vector3(0.12f, 0.12f, 26f), m.white, false);
+            Cube("EndCollider", pier, new Vector3(-30.3f, 1.5f, 0), new Vector3(0.4f, 2.2f, 26f), m.white, true).GetComponent<Renderer>().enabled = false;
+            Cube("LegA", pier, new Vector3(0, 11, -2.5f), new Vector3(1.2f, 22, 1.2f), m.wheelFrame, true).transform.localRotation = Quaternion.Euler(10, 0, 0);
+            Cube("LegB", pier, new Vector3(0, 11, 2.5f), new Vector3(1.2f, 22, 1.2f), m.wheelFrame, true).transform.localRotation = Quaternion.Euler(-10, 0, 0);
             var wheel = new GameObject("Wheel").transform; wheel.SetParent(pier, false);
             wheel.localPosition = new Vector3(0, 23, 0);
             wheel.localRotation = Quaternion.Euler(0, 90, 0); // faces the boulevard
@@ -722,17 +735,17 @@ namespace NeonCoast.EditorTools
 
             // interior shown only in cockpit view
             var interior = new GameObject("Interior").transform; interior.SetParent(body, false);
-            Cube("Dash", interior, new Vector3(0, 0.86f, 0.62f), new Vector3(1.7f, 0.18f, 0.45f), m.interior, false);
+            Cube("Dash", interior, new Vector3(0, 0.78f, 0.78f), new Vector3(1.7f, 0.12f, 0.4f), m.interior, false);   // low dash: clear view of the road
             foreach (int sx in new[] { -1, 1 })
             {
                 var pillar = Cube("APillar", interior, new Vector3(sx * 0.82f, 1.05f, 0.5f), new Vector3(0.07f, 0.06f, 0.82f), m.interior, false);
                 pillar.transform.localRotation = Quaternion.Euler(24f, 0, 0);
             }
             Cube("RoofLiner", interior, new Vector3(0, 1.19f, -0.4f), new Vector3(1.7f, 0.03f, 1.1f), m.interior, false);
-            MeshObject("SteeringWheel", Torus("SteeringWheel", 0.17f, 0.018f, 24, 6), m.interior, interior).transform.localPosition = new Vector3(-0.38f, 0.92f, 0.42f);
-            interior.Find("SteeringWheel").localRotation = Quaternion.Euler(-20, 0, 0);
+            MeshObject("SteeringWheel", Torus("SteeringWheel", 0.16f, 0.016f, 24, 6), m.interior, interior).transform.localPosition = new Vector3(-0.38f, 0.76f, 0.52f);
+            interior.Find("SteeringWheel").localRotation = Quaternion.Euler(-28, 0, 0);   // below the eye line
             var anchor = new GameObject("CockpitCamera").transform; anchor.SetParent(body, false);
-            anchor.localPosition = new Vector3(-0.38f, 1.05f, 0.0f); anchor.localRotation = Quaternion.Euler(4, 0, 0);
+            anchor.localPosition = new Vector3(-0.38f, 1.14f, -0.05f); anchor.localRotation = Quaternion.Euler(3, 0, 0);   // eye height
 
             var lights = new List<Light>();
             var hl = new GameObject("Headlights").AddComponent<Light>();

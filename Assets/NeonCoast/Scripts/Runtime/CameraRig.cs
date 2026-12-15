@@ -42,7 +42,7 @@ namespace NeonCoast
             {
                 lookYaw = Mathf.Clamp(lookYaw, -110f, 110f); lookPitch = Mathf.Clamp(lookPitch, -25f, 30f);
                 transform.SetPositionAndRotation(cockpitAnchor.position, cockpitAnchor.rotation * Quaternion.Euler(lookPitch, lookYaw, 0f));
-                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, 68f, dt * 3f);
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, 74f, dt * 3f);
                 return;
             }
 

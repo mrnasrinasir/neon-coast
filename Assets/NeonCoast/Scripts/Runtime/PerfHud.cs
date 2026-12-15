@@ -27,9 +27,14 @@ namespace NeonCoast
             if (DriveInput.Pressed(Key.F1)) visible = !visible;
             if (quality && quality.Name != lastPreset) { lastPreset = quality.Name; count = 0; head = 0; } // restart stats per preset
 
-            frames[head] = Time.unscaledDeltaTime * 1000f;
-            head = (head + 1) % Window;
-            count = Mathf.Min(count + 1, Window);
+            // skip paused time (map open) and hitches from a hidden tab or loading: they are not render cost
+            float ms = Time.unscaledDeltaTime * 1000f;
+            if (Time.timeScale > 0f && ms < 1000f)
+            {
+                frames[head] = ms;
+                head = (head + 1) % Window;
+                count = Mathf.Min(count + 1, Window);
+            }
 
             refresh -= Time.unscaledDeltaTime;
             if (refresh <= 0f && count > 10)
