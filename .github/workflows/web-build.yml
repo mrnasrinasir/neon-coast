@@ -76,8 +76,8 @@ jobs:
           cd Tools/CI && npm init -y >/dev/null && npm i playwright-core@1 >/dev/null 2>&1
           (cd "$GITHUB_WORKSPACE/build/WebGL/WebGL" && python3 -m http.server 8765 >/dev/null 2>&1 &)
           sleep 2
-          echo "=== normal stack ==="; timeout 150 node smoke.mjs http://localhost:8765/ 70 || true
-          echo "=== small stack ==="; timeout 150 node smoke.mjs http://localhost:8765/ 70 --js-flags=--stack-size=250 || true
+          echo "=== normal stack ==="; timeout 150 node smoke.mjs http://localhost:8765/ 70 desktop || true
+          echo "=== phone, small stack ==="; timeout 200 node smoke.mjs http://localhost:8765/ 75 phone --js-flags=--stack-size=250 || true
 
       - uses: actions/upload-pages-artifact@v3
         if: env.HAS_LICENSE == 'true'

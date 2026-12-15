@@ -1,0 +1,30 @@
+# Re-runs the browser smoke test against an existing web build, without rebuilding Unity.
+name: Smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Web build run id whose github-pages artifact to test
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: site
+      - name: Run
+        run: |
+          mkdir -p www && tar -xf site/artifact.tar -C www
+          cd Tools/CI && npm init -y >/dev/null && npm i playwright-core@1 >/dev/null 2>&1
+          (cd "$GITHUB_WORKSPACE/www" && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          echo "=== phone emulation + taps ==="; timeout 200 node smoke.mjs http://localhost:8765/ 75 phone || true
+          echo "=== phone, small stack ==="; timeout 200 node smoke.mjs http://localhost:8765/ 75 phone --js-flags=--stack-size=200 || true
