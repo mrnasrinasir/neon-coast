@@ -139,7 +139,7 @@ namespace NeonCoast.EditorTools
             public Material[] wall;
             public Material[] trafficPaint, clothes;
             public Material skybox;
-            public Material sigRed, sigAmber, sigGreen;
+            public Material sigRed, sigAmber, sigGreen, sigOff;
 
             public Mats()
             {
@@ -170,6 +170,7 @@ namespace NeonCoast.EditorTools
                 brakeOff = Glow("TailLight", Hex("#ff1a1a") * 1.2f);   // unlit: tail lamps always read at night
                 brakeOn = Glow("TailLightBrake", Hex("#ff2a2a") * 6f);
                 sigRed = Glow("SignalRed", Hex("#ff2a1a") * 3f); sigAmber = Glow("SignalAmber", Hex("#ffb020") * 3f); sigGreen = Glow("SignalGreen", Hex("#2dff9a") * 3f);
+                sigOff = Lit("SignalOff", Hex("#1a1a1c"), 0.8f, 0f);
                 head = Glow("Headlight", Hex("#fff2d6") * 1.5f);
                 interior = Lit("Interior", Hex("#202124"), 0.25f, 0f); interior.SetFloat("_Cull", 0f);
                 pier = Lit("Pier", Hex("#9b7b5c"), 0.15f, 0f);
@@ -463,7 +464,7 @@ namespace NeonCoast.EditorTools
         static void BuildBeach(Mats m)
         {
             WorldUV(Cube("Beach", staticRoot, new Vector3(-37, -0.45f, 0), new Vector3(50, 1, 6400), m.sand, true));
-            Cube("Ocean", staticRoot, new Vector3(-3060, -0.7f, 0), new Vector3(6000, 1, 10000), m.ocean, false);
+            BuildSea(m, Cube("Ocean", staticRoot, new Vector3(-3060, -0.7f, 0), new Vector3(6000, 1, 10000), m.ocean, false));
             // invisible sea wall along the water's edge, open where the pier (z 687..713) leads out to sea
             Cube("SeaWall", staticRoot, new Vector3(-58, 1, (-3200f + 686f) / 2f), new Vector3(2, 4, 686f + 3200f), m.sand, true).GetComponent<Renderer>().enabled = false;
             Cube("SeaWall", staticRoot, new Vector3(-58, 1, (714f + 3200f) / 2f), new Vector3(2, 4, 3200f - 714f), m.sand, true).GetComponent<Renderer>().enabled = false;
@@ -846,6 +847,7 @@ namespace NeonCoast.EditorTools
             traffic.glass = m.glass; traffic.tyre = m.tyre; traffic.head = m.head; traffic.tail = m.brakeOff; traffic.trim = m.darkTrim;
             traffic.roadHalfWidth = RoadW / 2f; traffic.walkWidth = Walk;
             traffic.carTemplates = TrafficTemplates(m, mgr.transform); traffic.templatePaint = m.paint;
+            traffic.pedTemplates = PedTemplates(m, mgr.transform, out var pedPalette); traffic.pedPalette = pedPalette;
             BakeGridTraffic(m, traffic);
             // step 10: landmark discovery
             BakeLandmarks(mgr);

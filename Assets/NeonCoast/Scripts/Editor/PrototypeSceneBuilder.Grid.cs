@@ -153,21 +153,95 @@ namespace NeonCoast.EditorTools
                 for (int j = 0; j < nz; j++)
                 {
                     float hx = StreetXWidth[i] * 0.5f, hz = StreetZWidth[j] * 0.5f;
-                    // two posts on opposite corners so each approach sees one across the crossing
+                    // two poles on opposite corners, each with two mast arms reaching over the far-side lanes:
+                    // the NE pole faces northbound and eastbound traffic, the SW pole southbound and westbound
                     foreach (int c in new[] { 1, -1 })
                     {
-                        var post = new GameObject("Signal").transform; post.SetParent(root, false);
-                        post.position = new Vector3(StreetX[i] + c * (hx + 0.8f), 0f, StreetZ[j] + c * (hz + 0.8f));
-                        Cube("Pole", post, new Vector3(0, 2.6f, 0), new Vector3(0.18f, 5.2f, 0.18f), m.pole, true);
-                        Cube("Head", post, new Vector3(0, 5.3f, 0), new Vector3(0.7f, 0.9f, 0.7f), m.darkTrim, false);
-                        foreach (int f in new[] { 1, -1 })
-                        {
-                            ns.Add(Cube("LampNS", post, new Vector3(0, 5.3f, f * 0.37f), new Vector3(0.4f, 0.4f, 0.06f), m.sigRed, false).GetComponent<Renderer>());
-                            ew.Add(Cube("LampEW", post, new Vector3(f * 0.37f, 5.3f, 0), new Vector3(0.06f, 0.4f, 0.4f), m.sigRed, false).GetComponent<Renderer>());
-                        }
+                        var basePos = new Vector3(StreetX[i] + c * (hx + 0.9f), 0f, StreetZ[j] + c * (hz + 0.9f));
+                        var post = SignalPole(root, m, basePos);
+                        // over the lane heading +c along z (north for c = 1): x = street + c * lane
+                        SignalArm(post, m, new Vector3(StreetX[i] + c * 2.6f, 0f, basePos.z), new Vector3(0f, 0f, -c), ns);
+                        // over the lane heading +c along x (east for c = 1): z = street - c * lane
+                        SignalArm(post, m, new Vector3(basePos.x, 0f, StreetZ[j] - c * 2.6f), new Vector3(-c, 0f, 0f), ew);
                     }
                 }
+
+            // loop junctions: where each grid street meets the loop, loop traffic gets its own signals.
+            // Loop traffic there moves across the street's axis, so it shares the other axis's phase.
+            var loopPos = new List<Vector3>(); var loopAxis = new List<int>(); var loopHalf = new List<float>();
+            for (int i = 0; i < nx; i++)
+                foreach (bool north in new[] { true, false })
+                { loopPos.Add(new Vector3(StreetX[i], 0f, LoopZAt(StreetX[i], north))); loopAxis.Add(1); loopHalf.Add(Mathf.Approximately(StreetX[i], 300f) ? HwyW * 0.5f + 0.5f : StreetXWidth[i] * 0.5f); }   // x = 300 also carries the highway
+            for (int j = 0; j < nz; j++)
+                foreach (float lx in new[] { LoopXAt(StreetZ[j], false), LoopXAt(StreetZ[j], true) })
+                { loopPos.Add(new Vector3(lx, 0f, StreetZ[j])); loopAxis.Add(0); loopHalf.Add(StreetZWidth[j] * 0.5f); }
+            for (int k = 0; k < loopPos.Count; k++)
+            {
+                int si = NearestSample(loopPos[k]);
+                Vector3 c = road[si].p, t = road[si].t, n = road[si].n;
+                foreach (int d in new[] { 1, -1 })
+                {
+                    Vector3 fwd = t * d, right = n * d;
+                    // far side of the junction, right of the traffic it controls, arm over the two lanes
+                    var basePos = c + fwd * (loopHalf[k] + 1.5f) + right * (RoadW * 0.5f + 0.9f);
+                    var post = SignalPole(root, m, basePos);
+                    SignalArm(post, m, c + fwd * (loopHalf[k] + 1.5f) + right * 4f, -fwd, loopAxis[k] == 1 ? ew : ns);
+                }
+            }
+            traffic.loopSignalPos = loopPos.ToArray(); traffic.loopSignalAxis = loopAxis.ToArray(); traffic.loopSignalHalf = loopHalf.ToArray();
+            traffic.signalOff = m.sigOff;
             traffic.signalNS = ns.ToArray(); traffic.signalEW = ew.ToArray();
+        }
+
+        static float LoopXAt(float z, bool east)
+        {
+            float best = east ? float.MinValue : float.MaxValue;
+            foreach (var sm in road)
+                if (Mathf.Abs(sm.p.z - z) < 4f && Mathf.Abs(sm.p.z) < 700f) best = east ? Mathf.Max(best, sm.p.x) : Mathf.Min(best, sm.p.x);
+            return best;
+        }
+
+        static int NearestSample(Vector3 p)
+        {
+            int best = 0; float bd = float.MaxValue;
+            for (int i = 0; i < Samples; i++) { float d = (road[i].p - p).sqrMagnitude; if (d < bd) { bd = d; best = i; } }
+            return best;
+        }
+
+        /// A 6.4 m signal pole with a base, at `pos` (world, on the ground).
+        static Transform SignalPole(Transform root, Mats m, Vector3 pos)
+        {
+            var post = new GameObject("Signal pole").transform; post.SetParent(root, false);
+            post.position = pos;
+            Cube("Pole", post, new Vector3(0, 3.2f, 0), new Vector3(0.22f, 6.4f, 0.22f), m.pole, true);
+            Cube("Base", post, new Vector3(0, 0.25f, 0), new Vector3(0.45f, 0.5f, 0.45f), m.pole, false);
+            return post;
+        }
+
+        /// A horizontal mast arm from the pole top to above `over` (world), with a three-light head there
+        /// facing `face` (towards the traffic it controls). Adds the head's red, amber and green lenses to `lenses`.
+        static void SignalArm(Transform post, Mats m, Vector3 over, Vector3 face, List<Renderer> lenses)
+        {
+            Vector3 top = post.position + Vector3.up * 6.1f;
+            Vector3 end = new Vector3(over.x, top.y, over.z);
+            Vector3 d = end - top; float len = d.magnitude;
+            if (len > 0.5f)
+            {
+                var arm = Cube("Mast arm", post, post.InverseTransformPoint((top + end) * 0.5f), new Vector3(0.14f, 0.14f, len), m.pole, false);
+                arm.transform.rotation = Quaternion.LookRotation(d / len);
+            }
+            var head = new GameObject("Signal head").transform; head.SetParent(post, false);
+            head.position = end + Vector3.down * 0.85f;
+            head.rotation = Quaternion.LookRotation(face);
+            Cube("Hanger", head, new Vector3(0, 0.7f, 0), new Vector3(0.06f, 0.3f, 0.06f), m.pole, false);
+            Cube("Housing", head, Vector3.zero, new Vector3(0.42f, 1.15f, 0.3f), m.darkTrim, false);
+            Cube("Backplate", head, new Vector3(0, 0, -0.17f), new Vector3(0.72f, 1.42f, 0.03f), m.darkTrim, false);
+            float[] ys = { 0.36f, 0f, -0.36f };
+            foreach (float y in ys)
+            {
+                lenses.Add(Cube("Lens", head, new Vector3(0, y, 0.16f), new Vector3(0.25f, 0.25f, 0.03f), m.sigOff, false).GetComponent<Renderer>());
+                Cube("Visor", head, new Vector3(0, y + 0.15f, 0.26f), new Vector3(0.3f, 0.03f, 0.2f), m.darkTrim, false);
+            }
         }
 
         static float TrimToLoop(float x0, float x1, float z, float step)

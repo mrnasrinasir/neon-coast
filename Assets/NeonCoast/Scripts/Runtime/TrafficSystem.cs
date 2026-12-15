@@ -16,6 +16,8 @@ namespace NeonCoast
         public Material glass, tyre, head, tail, trim, skin;
         public float roadHalfWidth = 8f, walkWidth = 4f;
         public GameObject[] carTemplates;       // modelled cars (inactive); primitives are used when empty
+        public GameObject[] pedTemplates;       // Blender people: Body, LegL, LegR, ArmL, ArmR children
+        public Material pedPalette;             // their shared material; each person gets a copy with its own palette
         public Material templatePaint;          // the paint slot in the templates, swapped per car
 
         [Header("Density")]
@@ -38,6 +40,9 @@ namespace NeonCoast
             public float crashT;                             // seconds since a crash, 0 = driving
             public float knock, recover, dodge;              // pedestrian reactions
             public Vector3 knockPos, knockVel, knockDir, recoverFrom, dodgeDir, dodgeOff;
+            public Quaternion recoverRot;                    // crashed car: pose it drives back from
+            public bool parked;
+            public Transform legL, legR, armL, armR;         // pedestrian limbs (Blender models only)                              // grid car with nowhere to spawn yet
         }
 
         readonly List<Agent> cars = new List<Agent>(), peds = new List<Agent>();
@@ -146,6 +151,7 @@ namespace NeonCoast
             float along = Vector3.Dot(d, fwd), lateral = Mathf.Abs(Vector3.Dot(d, right));
             if (along > 0f && along < 30f && lateral < 2.6f) gap = Mathf.Min(gap, along - CarLength);
             gap = CrashedGap(pos, fwd, gap);
+            gap = LoopSignalGap(a, gap);
 
             float want = Mathf.Min(a.cruise, Mathf.Max(0f, (gap - 5f) * 0.9f));
             float rate = want < a.speed ? 9f : 2.5f;
@@ -168,8 +174,9 @@ namespace NeonCoast
             Vector3 side = new Vector3(tan.z, 0f, -tan.x);
             Vector3 pos = PedAdjust(a, c + side * a.offset + Vector3.up * 0.12f, dt, pp);
             a.phase += dt * a.speed * 4f;
-            pos.y += Mathf.Abs(Mathf.Sin(a.phase)) * 0.05f;
+            pos.y += Mathf.Abs(Mathf.Sin(a.phase)) * (a.legL ? 0.025f : 0.05f);
             a.t.SetPositionAndRotation(pos, Quaternion.LookRotation(tan * a.dir));
+            Swing(a, 1f);
             if ((pos - pp).sqrMagnitude > despawnRadius * despawnRadius) Respawn(a, false);
         }
 
@@ -256,8 +263,39 @@ namespace NeonCoast
             return new Agent { t = root, car = true, rb = rb };
         }
 
+        static readonly Color[] SkinTones = { new Color(0.96f, 0.8f, 0.68f), new Color(0.87f, 0.67f, 0.5f), new Color(0.72f, 0.52f, 0.38f),
+                                              new Color(0.55f, 0.37f, 0.25f), new Color(0.38f, 0.25f, 0.17f) };
+        static readonly Color[] PantsTones = { new Color(0.16f, 0.2f, 0.32f), new Color(0.85f, 0.82f, 0.74f), new Color(0.22f, 0.22f, 0.24f),
+                                               new Color(0.35f, 0.45f, 0.6f), new Color(0.95f, 0.95f, 0.95f), new Color(0.55f, 0.42f, 0.3f) };
+        static readonly Color[] HairTones = { new Color(0.08f, 0.06f, 0.05f), new Color(0.25f, 0.15f, 0.08f), new Color(0.75f, 0.6f, 0.35f),
+                                              new Color(0.45f, 0.25f, 0.12f), new Color(0.6f, 0.6f, 0.6f) };
+
+        Color Pick(Color[] c) => c[rng.Next(c.Length)];
+
         Agent MakePed(int i)
         {
+            if (pedTemplates != null && pedTemplates.Length > 0 && pedPalette)
+            {
+                var go = Instantiate(pedTemplates[rng.Next(pedTemplates.Length)], transform);
+                go.name = "Pedestrian " + i; go.SetActive(true);
+                go.transform.localScale = Vector3.one * Rand(0.92f, 1.07f);
+                // palette slots: 0 skin, 1 shirt, 2 pants, 3 hair, 4 shoes
+                var tex = new Texture2D(8, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                var shirt = clothes != null && clothes.Length > 0 && clothes[rng.Next(clothes.Length)] is Material cm && cm.HasProperty("_BaseColor")
+                    ? cm.GetColor("_BaseColor") : Color.white;
+                var px = new Color[8];
+                px[0] = Pick(SkinTones); px[1] = shirt; px[2] = Pick(PantsTones); px[3] = Pick(HairTones);
+                px[4] = rng.NextDouble() < 0.6 ? new Color(0.92f, 0.92f, 0.9f) : new Color(0.15f, 0.13f, 0.12f);
+                for (int k = 5; k < 8; k++) px[k] = shirt;
+                tex.SetPixels(px); tex.Apply(false, true);
+                var mat = new Material(pedPalette);
+                mat.SetTexture("_BaseMap", tex);
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = mat;
+                var a = new Agent { t = go.transform, car = false, phase = Rand(0f, 6f) };
+                a.legL = go.transform.Find("LegL"); a.legR = go.transform.Find("LegR");
+                a.armL = go.transform.Find("ArmL"); a.armR = go.transform.Find("ArmR");
+                return a;
+            }
             var root = new GameObject("Pedestrian " + i).transform; root.SetParent(transform, false);
             float hgt = Rand(0.92f, 1.08f);
             var cloth = clothes != null && clothes.Length > 0 ? clothes[rng.Next(clothes.Length)] : null;
@@ -266,6 +304,17 @@ namespace NeonCoast
             Part(root, new Vector3(0.11f, 0.38f * hgt, 0), new Vector3(0.13f, 0.38f * hgt, 0.13f), trim, PrimitiveType.Capsule);
             Part(root, new Vector3(-0.11f, 0.38f * hgt, 0), new Vector3(0.13f, 0.38f * hgt, 0.13f), trim, PrimitiveType.Capsule);
             return new Agent { t = root, car = false, phase = Rand(0f, 6f) };
+        }
+
+        /// Walk cycle: legs swing from the hip, arms swing opposite. `amount` 0 stands still.
+        static void Swing(Agent a, float amount)
+        {
+            if (!a.legL) return;
+            float s = Mathf.Sin(a.phase) * amount;
+            a.legL.localRotation = Quaternion.Euler(s * 26f, 0f, 0f);
+            a.legR.localRotation = Quaternion.Euler(-s * 26f, 0f, 0f);
+            if (a.armL) a.armL.localRotation = Quaternion.Euler(-s * 20f, 0f, 3f);
+            if (a.armR) a.armR.localRotation = Quaternion.Euler(s * 20f, 0f, -3f);
         }
 
         static GameObject Part(Transform parent, Vector3 pos, Vector3 scale, Material mat, PrimitiveType type = PrimitiveType.Cube)

@@ -8,7 +8,7 @@ namespace NeonCoast
     /// rests for a while before it is quietly recycled out of sight. Other traffic stops behind it.
     public partial class TrafficSystem
     {
-        const float CrashRadius = 4.8f, CrashMinSpeed = 3f, RestTime = 8f;
+        const float CrashRadius = 4.8f, CrashMinSpeed = 3f;
         readonly List<Agent> crashed = new List<Agent>();
 
         /// Something moving that can hit traffic and people: the player, or a crashed car.
@@ -22,7 +22,7 @@ namespace NeonCoast
             if (d.sqrMagnitude < radius * radius && playerVel.magnitude > CrashMinSpeed) { vel = playerVel; at = pp; return true; }
             foreach (var o in crashed)
             {
-                if (o == self || !o.rb) continue;
+                if (o == self || !o.rb || o.rb.isKinematic) continue;
                 Vector3 v = o.rb.linearVelocity; v.y = 0f;
                 d = p - o.t.position; d.y = 0f;
                 if (d.sqrMagnitude < radius * radius && v.magnitude > CrashMinSpeed) { vel = v; at = o.t.position; return true; }
@@ -56,25 +56,84 @@ namespace NeonCoast
             a.speed = 0f;
         }
 
+        const float RecoverDelay = 2.5f, RecoverDrive = 3f;
+
         /// Runs instead of normal driving while the car is crashed. Returns true while crashed.
+        /// Once the car has come to rest (or after a few seconds) the driver steers back into
+        /// their lane and carries on, instead of the wreck staying where it was hit.
         bool CrashedUpdate(Agent a, float dt, Vector3 pp)
         {
             if (a.crashT <= 0f) return false;
-            a.crashT += dt;
-            bool resting = a.rb && a.rb.linearVelocity.sqrMagnitude < 0.25f;
             float dist = (a.t.position - pp).magnitude;
-            if ((a.crashT > RestTime && resting && dist > 60f) || dist > despawnRadius || a.t.position.y < -20f)
+            if (dist > despawnRadius || a.t.position.y < -20f)
             {
                 Uncrash(a);
                 if (a.grid) RespawnGrid(a, false); else Respawn(a, false);
+                return true;
             }
+            if (a.recover > 0f) { RecoverDriving(a, dt); return true; }
+
+            a.crashT += dt;
+            bool resting = !a.rb || a.rb.linearVelocity.sqrMagnitude < 1f;
+            if ((a.crashT > RecoverDelay && resting) || a.crashT > 6f) BeginRecover(a);
             return true;
+        }
+
+        void BeginRecover(Agent a)
+        {
+            if (a.rb)
+            {
+                a.rb.linearVelocity = Vector3.zero; a.rb.angularVelocity = Vector3.zero;
+                a.rb.isKinematic = true;
+                a.rb.interpolation = RigidbodyInterpolation.None;
+            }
+            a.recover = RecoverDrive;
+            a.recoverFrom = a.t.position;
+            a.recoverRot = a.t.rotation;
+            Vector3 p = a.t.position;
+            if (a.grid)
+            {
+                float lo = TMin(a.axis, a.line) + 8f, hi = TMax(a.axis, a.line) - 8f;
+                a.s = Mathf.Clamp(a.axis == 0 ? p.z : p.x, lo, Mathf.Max(lo, hi));
+                a.decided = -1; a.turnDir = 0;
+            }
+            else a.s = NearestS(p);
+            a.speed = 0f;
+        }
+
+        /// Eases the car from where it ended up back onto its lane while rolling forward.
+        void RecoverDriving(Agent a, float dt)
+        {
+            a.recover -= dt;
+            float k = 1f - Mathf.Clamp01(a.recover / RecoverDrive);
+            k = k * k * (3f - 2f * k);
+            a.speed = Mathf.Lerp(1.5f, 5f, k);
+            Vector3 lanePos, fwd;
+            if (a.grid)
+            {
+                a.s += a.speed * dt * a.dir;
+                lanePos = GridPos(a); fwd = GridFwd(a);
+            }
+            else
+            {
+                a.s = Wrap(a.s + a.speed * dt * a.dir);
+                Sample(a.s, out var c, out var tan);
+                lanePos = c + new Vector3(tan.z, 0f, -tan.x) * a.offset; fwd = tan * a.dir;
+            }
+            a.t.SetPositionAndRotation(Vector3.Lerp(a.recoverFrom, lanePos, k),
+                                       Quaternion.Slerp(a.recoverRot, Quaternion.LookRotation(fwd), k));
+            if (a.recover <= 0f)
+            {
+                a.recover = 0f;
+                crashed.Remove(a);
+                a.crashT = 0f;
+            }
         }
 
         void Uncrash(Agent a)
         {
             crashed.Remove(a);
-            a.crashT = 0f;
+            a.crashT = 0f; a.recover = 0f;
             if (!a.rb) return;
             a.rb.linearVelocity = Vector3.zero; a.rb.angularVelocity = Vector3.zero;
             a.rb.isKinematic = true;

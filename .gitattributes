@@ -25,3 +25,4 @@ Assets/NeonCoast/Textures/CC0/*.jpg !filter !diff !merge -text
 Assets/NeonCoast/Models/Cars/*.fbx !filter !diff !merge -text
 # Blender city kit stored in plain git (LFS host unreachable from CI authoring env)
 Assets/NeonCoast/Models/City/**/*.fbx !filter !diff !merge -text
+Assets/NeonCoast/Models/People/*.fbx !filter !diff !merge -text

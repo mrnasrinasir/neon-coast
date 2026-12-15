@@ -199,6 +199,17 @@ def common_details(root, L, rear_light_z, head_z, head_x, tail_x, head_size, tai
     lamp_pair("ReverseLight", -L / 2 + 0.005, rear_light_z, tail_x - tail_size[0] - 0.08, (0.06, 0.02, tail_size[2]), "Reverse", root)
 
 
+def doors(root, panels, x, z0, z1):
+    """Door shut lines, handles and a lower crease on each side. panels: (y_front, y_rear) per door."""
+    for sx in (-1, 1):
+        for yf, yr in panels:
+            for y in (yf, yr):
+                box("DoorSeam", (sx * x, y, (z0 + z1) / 2), (0.012, 0.012, z1 - z0), "Grille", root)
+            box("DoorSeamLow", (sx * x, (yf + yr) / 2, z0), (0.012, yf - yr, 0.012), "Grille", root)
+            box("DoorHandle", (sx * (x + 0.006), yr + 0.16, z1 - 0.07), (0.02, 0.15, 0.028), "Chrome", root, bevel=0.006)
+            box("DoorHandleRecess", (sx * (x + 0.001), yr + 0.16, z1 - 0.07), (0.012, 0.19, 0.05), "Grille", root)
+
+
 def root_empty(name):
     e = bpy.data.objects.new(name, None)
     bpy.context.scene.collection.objects.link(e)
@@ -250,6 +261,7 @@ def coupe():
         box("SpoilerPost", (sx * 0.55, -2.0, 0.78), (0.025, 0.05, 0.06), "Trim", root)
     box("Grille", (0, L / 2 - 0.04, 0.44), (0.5, 0.02, 0.025), "Grille", root)
     box("Spoiler", (0, -2.0, 0.85), (0.75, 0.12, 0.015), "Trim", root, bevel=0.008)
+    doors(root, [(0.78, -0.42)], 0.905, 0.34, 0.74)
     common_details(root, L, 0.7, 0.46, 0.62, 0.55, (0.16, 0.02, 0.035), (0.26, 0.02, 0.055), mirror=(0.88, 0.85, 0.8))
     markers(root, L / 2, 1.2)
     return root
@@ -299,6 +311,7 @@ def convertible():
     for sx in (-1, 1):
         box("Trim", (sx * 0.905, 0.1, 0.64), (0.012, 1.5, 0.01), "Chrome", root)
     box("Grille", (0, L / 2 - 0.02, 0.5), (0.42, 0.02, 0.07), "Grille", root)
+    doors(root, [(0.35, -0.75)], 0.915, 0.34, 0.8)
     common_details(root, L, 0.66, 0.6, 0.6, 0.6, (0.14, 0.02, 0.07), (0.2, 0.02, 0.07), mirror=(0.9, 0.42, 0.95))
     markers(root, L / 2, 1.2)
     return root
@@ -348,6 +361,7 @@ def saloon():
     box("Grille", (0, L / 2 - 0.01, 0.66), (0.3, 0.02, 0.07), "Grille", root)
     for sx in (-1, 1):
         box("HeadLight_Inner", (sx * 0.43, L / 2 - 0.01, 0.66), (0.09, 0.02, 0.06), "Head", root)
+    doors(root, [(0.85, -0.12), (-0.18, -1.05)], 0.905, 0.36, 0.86)
     common_details(root, L, 0.74, 0.66, 0.66, 0.6, (0.1, 0.02, 0.06), (0.24, 0.02, 0.08), mirror=(0.9, 0.82, 1.0))
     markers(root, L / 2, 1.4)
     return root

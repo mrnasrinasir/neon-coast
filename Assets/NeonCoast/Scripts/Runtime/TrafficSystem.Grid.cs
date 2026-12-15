@@ -14,7 +14,11 @@ namespace NeonCoast
         public float[] gridZ;                     // east-west streets: z of each
         public float[] gridZWidth, gridZMin, gridZMax;   // their widths and x extent
         public Renderer[] signalNS, signalEW;     // lamp heads facing each direction of travel
-        public Material signalRed, signalAmber, signalGreen;
+        public Material signalRed, signalAmber, signalGreen, signalOff;   // lenses come in red, amber, green triplets
+        public Vector3[] loopSignalPos;           // where grid streets meet the loop (signals for loop traffic)
+        public int[] loopSignalAxis;              // which phase loop traffic follows there
+        public float[] loopSignalHalf;            // half width of the side street (stop line distance)
+        float[] loopSignalS;
         public int maxGridCars = 24, maxGridPeds = 30;
 
         const float GridLane = 2.6f;              // lane centre, metres right of the street centre line
@@ -63,8 +67,32 @@ namespace NeonCoast
         void SetLamps(Renderer[] lamps, int state)
         {
             if (lamps == null) return;
-            var mat = state == 2 ? signalGreen : state == 1 ? signalAmber : signalRed;
-            foreach (var r in lamps) if (r) r.sharedMaterial = mat;
+            var on = state == 2 ? signalGreen : state == 1 ? signalAmber : signalRed;
+            for (int i = 0; i < lamps.Length; i++)
+            {
+                if (!lamps[i]) continue;
+                // three-light heads: lens i % 3 is red (0), amber (1), green (2); only the current one is lit
+                lamps[i].sharedMaterial = !signalOff ? on : (i % 3 == state ? on : signalOff);
+            }
+        }
+
+        /// Loop traffic stops at red (and amber, if there is room) where grid streets join the loop.
+        float LoopSignalGap(Agent a, float gap)
+        {
+            if (loopSignalS == null)
+            {
+                if (loopSignalPos == null || loopSignalAxis == null || loopSignalHalf == null) return gap;
+                loopSignalS = new float[loopSignalPos.Length];
+                for (int k = 0; k < loopSignalPos.Length; k++) loopSignalS[k] = NearestS(loopSignalPos[k]);
+            }
+            for (int k = 0; k < loopSignalS.Length; k++)
+            {
+                float toLine = Wrap((loopSignalS[k] - a.s) * a.dir) - (loopSignalHalf[k] + 4f);
+                if (toLine < -0.5f || toLine > 40f) continue;
+                int sig = SignalState(loopSignalAxis[k]);
+                if (sig == 0 || (sig == 1 && toLine > 6f)) gap = Mathf.Min(gap, toLine + 5f);
+            }
+            return gap;
         }
 
         // ---------- geometry helpers ----------
@@ -106,6 +134,7 @@ namespace NeonCoast
 
         void UpdateGridCar(Agent a, float dt, Vector3 pp)
         {
+            if (a.parked) { if (Time.frameCount % 30 == a.line % 30) RespawnGrid(a, false); return; }
             if (CrashedUpdate(a, dt, pp)) return;
             // car ahead in the same lane
             float gap = 999f;
@@ -179,13 +208,15 @@ namespace NeonCoast
 
         void UpdateGridPed(Agent a, float dt, Vector3 pp)
         {
+            if (a.parked) { if (Time.frameCount % 30 == 7) RespawnGrid(a, false); return; }
             if (PedKnocked(a, dt, pp)) return;
             a.s += a.speed * dt * a.dir;
             if (a.dir > 0 ? a.s > TMax(a.axis, a.line) - 2f : a.s < TMin(a.axis, a.line) + 2f) { a.dir = -a.dir; a.offset = -a.offset; }   // turn back at the loop
             Vector3 pos = PedAdjust(a, GridPos(a) + Vector3.up * 0.12f, dt, pp);
             a.phase += dt * a.speed * 4f;
-            pos.y += Mathf.Abs(Mathf.Sin(a.phase)) * 0.05f;
+            pos.y += Mathf.Abs(Mathf.Sin(a.phase)) * (a.legL ? 0.025f : 0.05f);
             a.t.SetPositionAndRotation(pos, Quaternion.LookRotation(GridFwd(a)));
+            Swing(a, 1f);
             if ((pos - pp).sqrMagnitude > 300f * 300f) RespawnGrid(a, false);
         }
 
@@ -226,12 +257,15 @@ namespace NeonCoast
                     for (int k = 0; k < cross.Length; k++) if (Mathf.Abs(cross[k] - s) < CrossWidth(axis)[k]) onCrossing = true;
                     if (onCrossing) continue;
                 }
+                a.parked = false;
                 a.t.SetPositionAndRotation(at + (a.car ? Vector3.zero : Vector3.up * 0.12f), Quaternion.LookRotation(GridFwd(a)));
                 return;
             }
             // nowhere suitable this frame: park it far away and try again later
+            // (it used to keep updating from a placeholder lane, which flashed cars at the grid edge)
             a.t.position = new Vector3(0f, -100f, 0f);
             a.axis = 0; a.line = 0; a.s = TMin(0, 0); a.dir = -1;
+            a.parked = true;
         }
     }
 }
